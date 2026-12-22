@@ -191,7 +191,7 @@ const TreeRow: React.FC<{
   depth: number;
   selectedNodeId: string | null;
   onSelectNode: (id: string) => void;
-}> = ({ node, depth, selectedNodeId, onSelectNode }) => {
+}> = React.memo(({ node, depth, selectedNodeId, onSelectNode }) => {
   const [open, setOpen] = useState(depth < 1);
 
   if (node.isDir) {
@@ -237,4 +237,4 @@ const TreeRow: React.FC<{
       <span className="truncate">{node.name}</span>
     </button>
   );
-};
+});

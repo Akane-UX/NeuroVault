@@ -5,7 +5,6 @@ import {
   Bookmark,
   Brain,
   Compass,
-  Disc,
   Dna,
   GitFork,
   Globe,
@@ -56,7 +55,6 @@ const STYLE_OPTIONS: {
 }[] = [
   { id: 'normal', label: 'Normal', hudTag: 'Force 3D', camPos: [0, 38, 138], icon: <Compass className="size-3.5" /> },
   { id: 'galaxy', label: 'Galaxy', hudTag: 'Spiral Galaxy', camPos: [0, 78, 118], icon: <Sparkles className="size-3.5" /> },
-  { id: 'blackhole', label: 'Blackhole', hudTag: 'Event Horizon', camPos: [0, 52, 128], icon: <Disc className="size-3.5" /> },
   { id: 'sphere', label: 'Sphere', hudTag: 'Fibonacci Globe', camPos: [0, 26, 152], icon: <Globe className="size-3.5" /> },
   { id: 'space', label: 'Space', hudTag: 'Constellations', camPos: [20, 44, 158], icon: <Orbit className="size-3.5" /> },
   { id: 'brain', label: 'Brain', hudTag: 'Neural Cortex', camPos: [68, 26, 92], icon: <Brain className="size-3.5" /> },
@@ -214,19 +212,26 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     [edges, visibleNodeSet]
   );
 
-  // Precompute flat integer edge indices & active neighbor sets OUTSIDE the 60fps loop
+  // Precompute flat integer edge indices & node adjacency list for cascading multi-hop branch pulses
   const indexedGraph = useMemo(() => {
     const idToIdx = new Map<string, number>();
+    const adj: number[][] = Array.from({ length: visibleNodes.length }, () => []);
     for (let i = 0; i < visibleNodes.length; i++) {
       idToIdx.set(visibleNodes[i].id, i);
     }
     const edgeSrc = new Int32Array(visibleEdges.length);
     const edgeDst = new Int32Array(visibleEdges.length);
     for (let i = 0; i < visibleEdges.length; i++) {
-      edgeSrc[i] = idToIdx.get(visibleEdges[i].source) ?? -1;
-      edgeDst[i] = idToIdx.get(visibleEdges[i].target) ?? -1;
+      const s = idToIdx.get(visibleEdges[i].source) ?? -1;
+      const d = idToIdx.get(visibleEdges[i].target) ?? -1;
+      edgeSrc[i] = s;
+      edgeDst[i] = d;
+      if (s >= 0 && d >= 0 && s !== d) {
+        adj[s].push(d);
+        adj[d].push(s);
+      }
     }
-    return { idToIdx, edgeSrc, edgeDst };
+    return { idToIdx, edgeSrc, edgeDst, adj };
   }, [visibleNodes, visibleEdges]);
 
   const activeNeighborSet = useMemo(() => {
@@ -304,6 +309,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     idToIdx: indexedGraph.idToIdx,
     edgeSrc: indexedGraph.edgeSrc,
     edgeDst: indexedGraph.edgeDst,
+    adj: indexedGraph.adj,
     activeSet: activeNeighborSet,
     pathSet,
     labeledNodes,
@@ -317,6 +323,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     pulseUntil: 0,
     colorsDirty: true,
     morphing: true,
+    burstNodeIdx: -1,
   });
 
   stateRef.current.nodes = visibleNodes;
@@ -324,6 +331,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
   stateRef.current.idToIdx = indexedGraph.idToIdx;
   stateRef.current.edgeSrc = indexedGraph.edgeSrc;
   stateRef.current.edgeDst = indexedGraph.edgeDst;
+  stateRef.current.adj = indexedGraph.adj;
   stateRef.current.activeSet = activeNeighborSet;
   stateRef.current.pathSet = pathSet;
   stateRef.current.labeledNodes = labeledNodes;
@@ -336,7 +344,13 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
 
   useEffect(() => {
     stateRef.current.colorsDirty = true;
-  }, [selectedNodeId, selectedEdgeId, highlightedPath, nodeScale, visibleNodes, visibleEdges]);
+    if (selectedNodeId) {
+      const idx = indexedGraph.idToIdx.get(selectedNodeId);
+      if (idx !== undefined) {
+        stateRef.current.burstNodeIdx = idx;
+      }
+    }
+  }, [selectedNodeId, selectedEdgeId, highlightedPath, nodeScale, visibleNodes, visibleEdges, indexedGraph]);
 
   useEffect(() => {
     if (pulseNodeIds.length > 0) {
@@ -359,12 +373,10 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     prevStyle: GraphStyle;
   } | null>(null);
 
-  const blackholeFocusId = style === 'blackhole' ? selectedNodeId : null;
-
   useEffect(() => {
     const inst = threeRef.current;
     if (!inst) return;
-    const nextTargets = computeLayoutPositions(style, visibleNodes, visibleEdges, blackholeFocusId);
+    const nextTargets = computeLayoutPositions(style, visibleNodes, visibleEdges);
     inst.targetPos = nextTargets;
     for (const [id, vec] of nextTargets) {
       const existing = inst.currentPos.get(id);
@@ -390,7 +402,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       }
     }
     inst.ensureMeshCapacity(visibleNodes.length, visibleEdges.length);
-  }, [style, visibleNodes, visibleEdges, blackholeFocusId]);
+  }, [style, visibleNodes, visibleEdges]);
 
   useEffect(() => {
     if (!focusRequest || !threeRef.current) return;
@@ -424,7 +436,8 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     const renderer = new THREE.WebGLRenderer({
       antialias: false,
       alpha: false,
-      powerPreference: 'high-performance',
+      preserveDrawingBuffer: true, // Prevents WebKitGTK Wayland SHM flicker when skipping frames
+      powerPreference: 'default',
     });
     // Keep DPR=1 for fast WebKitGTK Wayland SHM compositing without frame queue stalls
     const dpr = 1;
@@ -474,7 +487,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false, capture: true });
 
     // Background Starfield
-    const starCount = 1600;
+    const starCount = 900;
     const starGeo = new THREE.BufferGeometry();
     const starPos = new Float32Array(starCount * 3);
     const starCol = new Float32Array(starCount * 3);
@@ -506,30 +519,6 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
 
     // Style-specific ambient geometry
     const ambientProps: Record<string, THREE.Object3D> = {};
-
-    const bhGroup = new THREE.Group();
-    const horizon = new THREE.Mesh(
-      new THREE.SphereGeometry(11, 32, 32),
-      new THREE.MeshBasicMaterial({ color: 0x010206 })
-    );
-    const photonRing = new THREE.Mesh(
-      new THREE.TorusGeometry(11.8, 0.52, 16, 84),
-      new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.92 })
-    );
-    const accretionDisk = new THREE.Mesh(
-      new THREE.RingGeometry(13, 38, 84),
-      new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.13 })
-    );
-    accretionDisk.rotation.x = Math.PI / 2 + 0.28;
-    const outerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(26, 0.16, 12, 84),
-      new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.3 })
-    );
-    outerRing.rotation.x = Math.PI / 2 + 0.28;
-    bhGroup.add(horizon, photonRing, accretionDisk, outerRing);
-    bhGroup.visible = false;
-    scene.add(bhGroup);
-    ambientProps.blackhole = bhGroup;
 
     const galGroup = new THREE.Group();
     const galCore = new THREE.Mesh(
@@ -596,7 +585,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     let nodePoints: THREE.Points | null = null;
     let edgeLines: THREE.LineSegments | null = null;
     let pulsePoints: THREE.Points | null = null;
-    let pulseSeeds: { edgeIdx: number; t: number; speed: number }[] = [];
+    let pulseSeeds: { fromIdx: number; toIdx: number; prevIdx: number; t: number; speed: number }[] = [];
     let allocNodes = -1;
     let allocEdges = -1;
 
@@ -653,13 +642,18 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       edgeLines.frustumCulled = false;
       scene.add(edgeLines);
 
-      const pulseCount = Math.min(110, Math.max(20, edgeCount));
+      const pulseCount = Math.min(120, Math.max(24, edgeCount));
       pulseSeeds = [];
       for (let i = 0; i < pulseCount && edgeCount > 0; i++) {
+        const eIdx = i % edgeCount;
+        const sIdx = stateRef.current.edgeSrc[eIdx];
+        const dIdx = stateRef.current.edgeDst[eIdx];
         pulseSeeds.push({
-          edgeIdx: i % edgeCount,
+          fromIdx: sIdx >= 0 ? sIdx : 0,
+          toIdx: dIdx >= 0 ? dIdx : 0,
+          prevIdx: -1,
           t: Math.random(),
-          speed: 0.004 + Math.random() * 0.008,
+          speed: 0.009 + Math.random() * 0.014,
         });
       }
       const pGeo = new THREE.BufferGeometry();
@@ -688,8 +682,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     const initTargets = computeLayoutPositions(
       stateRef.current.style,
       stateRef.current.nodes,
-      stateRef.current.edges,
-      stateRef.current.selectedNodeId
+      stateRef.current.edges
     );
     threeRef.current.targetPos = initTargets;
     initTargets.forEach((v, k) => currentPos.set(k, v.clone()));
@@ -848,11 +841,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       starNodeMaterial.uniforms.uTime.value = now * 0.001;
 
       controls.autoRotate = st.autoRotate || st.tourActive;
-      controls.autoRotateSpeed = st.tourActive
-        ? 1.5
-        : st.style === 'galaxy' || st.style === 'blackhole'
-          ? 0.55
-          : 0.3;
+      controls.autoRotateSpeed = st.tourActive ? 1.4 : st.style === 'galaxy' ? 0.5 : 0.28;
 
       if (threeRef.current?.flyTarget) {
         camera.position.lerp(threeRef.current.flyTarget.cam, 0.08);
@@ -865,11 +854,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         }
       }
 
-      stars.rotation.y += 0.0002;
-      if (bhGroup.visible) {
-        accretionDisk.rotation.z += 0.007;
-        outerRing.rotation.z -= 0.004;
-      }
+      stars.rotation.y += 0.00018;
 
       const curNodes = st.nodes;
       const pulseActive = now < st.pulseUntil;
@@ -1023,23 +1008,55 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       st.morphing = stillMorphing;
       if (!pulseActive) st.colorsDirty = false;
 
-      // 3. Update Round Neon Orb Relation Pulses (flat index array lookup)
-      if (pulsePoints && nodePoints && st.edges.length > 0) {
+      // 3. Cascading Multi-Hop Branch Propagation (Node -> Branch -> Next Connected Branch)
+      if (pulsePoints && nodePoints && st.edges.length > 0 && st.adj.length > 0) {
         const nodePosArr = (nodePoints.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
         const pAttr = pulsePoints.geometry.getAttribute('position') as THREE.BufferAttribute;
         const pArr = pAttr.array as Float32Array;
-        const speedBoost = st.style === 'brain' ? 1.8 : st.style === 'blackhole' ? 1.35 : 1.0;
+        const speedBoost = st.style === 'brain' ? 1.65 : 1.0;
+
+        // If user clicked a node, launch a cascade burst outward along its branches
+        if (st.burstNodeIdx >= 0 && st.burstNodeIdx < st.adj.length) {
+          const nbs = st.adj[st.burstNodeIdx];
+          if (nbs && nbs.length > 0) {
+            const burstCount = Math.min(16, pulseSeeds.length);
+            for (let b = 0; b < burstCount; b++) {
+              pulseSeeds[b].prevIdx = -1;
+              pulseSeeds[b].fromIdx = st.burstNodeIdx;
+              pulseSeeds[b].toIdx = nbs[b % nbs.length];
+              pulseSeeds[b].t = (b % 4) * 0.08;
+            }
+          }
+          st.burstNodeIdx = -1;
+        }
 
         for (let i = 0; i < pulseSeeds.length; i++) {
           const seed = pulseSeeds[i];
           seed.t += seed.speed * speedBoost;
-          if (seed.t > 1) {
+          if (seed.t >= 1) {
             seed.t = 0;
-            seed.edgeIdx = (seed.edgeIdx + 7) % st.edges.length;
+            const curNode = seed.toIdx;
+            const neighbors = st.adj[curNode];
+            if (neighbors && neighbors.length > 0) {
+              // Prefer continuing to a new branch instead of immediately backtracking
+              let nextIdx = neighbors[(i + frame) % neighbors.length];
+              if (neighbors.length > 1 && nextIdx === seed.prevIdx) {
+                nextIdx = neighbors[(i + frame + 1) % neighbors.length];
+              }
+              seed.prevIdx = seed.fromIdx;
+              seed.fromIdx = curNode;
+              seed.toIdx = nextIdx;
+            } else {
+              const fallbackEdge = (i + frame) % st.edges.length;
+              seed.prevIdx = -1;
+              seed.fromIdx = Math.max(0, st.edgeSrc[fallbackEdge]);
+              seed.toIdx = Math.max(0, st.edgeDst[fallbackEdge]);
+            }
           }
-          const sIdx = st.edgeSrc[seed.edgeIdx];
-          const dIdx = st.edgeDst[seed.edgeIdx];
-          if (sIdx < 0 || dIdx < 0) continue;
+
+          const sIdx = seed.fromIdx;
+          const dIdx = seed.toIdx;
+          if (sIdx < 0 || dIdx < 0 || sIdx * 3 + 2 >= nodePosArr.length || dIdx * 3 + 2 >= nodePosArr.length) continue;
           const ax = nodePosArr[sIdx * 3];
           const ay = nodePosArr[sIdx * 3 + 1];
           const az = nodePosArr[sIdx * 3 + 2];

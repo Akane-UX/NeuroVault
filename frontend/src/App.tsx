@@ -131,15 +131,23 @@ export function App() {
       }
     };
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) {
+      if ((e.ctrlKey || e.metaKey) && !(e.target instanceof HTMLCanvasElement)) {
         e.preventDefault();
+        e.stopPropagation();
       }
     };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('wheel', onWheel, { passive: false });
+    const onGesture = (e: Event) => {
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey, { capture: true });
+    window.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    window.addEventListener('gesturestart', onGesture, { passive: false });
+    window.addEventListener('gesturechange', onGesture, { passive: false });
     return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKey, { capture: true });
+      window.removeEventListener('wheel', onWheel, { capture: true });
+      window.removeEventListener('gesturestart', onGesture);
+      window.removeEventListener('gesturechange', onGesture);
     };
   }, []);
 

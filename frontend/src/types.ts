@@ -1,7 +1,6 @@
 export type GraphStyle =
   | 'normal'
   | 'galaxy'
-  | 'blackhole'
   | 'sphere'
   | 'space'
   | 'brain'

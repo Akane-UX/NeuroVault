@@ -17,6 +17,8 @@ body,
   padding: 0;
   background: var(--nv-bg);
   font-family: 'Geist', 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  touch-action: pan-x pan-y;
+  overscroll-behavior: none;
 }
 
 /* Crisp opaque-tinted instrument panels: zero backdrop-filter readback over 60fps WebGL */

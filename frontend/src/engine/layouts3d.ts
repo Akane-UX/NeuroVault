@@ -43,8 +43,7 @@ function sanitizePositions(
 export function computeLayoutPositions(
   style: GraphStyle,
   nodes: MemoryNode[],
-  edges: MemoryEdge[],
-  focusNodeId: string | null
+  edges: MemoryEdge[]
 ): Map<string, THREE.Vector3> {
   const pos = new Map<string, THREE.Vector3>();
   if (nodes.length === 0) return pos;
@@ -56,9 +55,6 @@ export function computeLayoutPositions(
       break;
     case 'galaxy':
       raw = layoutGalaxy(nodes);
-      break;
-    case 'blackhole':
-      raw = layoutBlackhole(nodes, edges, focusNodeId);
       break;
     case 'sphere':
       raw = layoutSphere(nodes);
@@ -224,62 +220,7 @@ function layoutGalaxy(nodes: MemoryNode[]): Map<string, THREE.Vector3> {
   return out;
 }
 
-/** 3. Blackhole: Event Horizon & Relativistic Accretion Disk */
-function layoutBlackhole(
-  nodes: MemoryNode[],
-  edges: MemoryEdge[],
-  focusNodeId: string | null
-): Map<string, THREE.Vector3> {
-  const out = new Map<string, THREE.Vector3>();
-  let centerId = focusNodeId;
-  if (!centerId || !nodes.some((n) => n.id === centerId)) {
-    const active = nodes.find((n) => n.id === 'Active_Context' || n.type === 'moc');
-    centerId = active ? active.id : nodes[0].id;
-  }
-
-  const adj = new Map<string, string[]>();
-  for (const e of edges) {
-    if (!adj.has(e.source)) adj.set(e.source, []);
-    if (!adj.has(e.target)) adj.set(e.target, []);
-    adj.get(e.source)!.push(e.target);
-    adj.get(e.target)!.push(e.source);
-  }
-  const dist = new Map<string, number>([[centerId, 0]]);
-  const q = [centerId];
-  while (q.length > 0) {
-    const cur = q.shift()!;
-    const d = dist.get(cur)!;
-    for (const nb of adj.get(cur) || []) {
-      if (!dist.has(nb)) {
-        dist.set(nb, d + 1);
-        q.push(nb);
-      }
-    }
-  }
-
-  const tilt = 0.28;
-  const cosT = Math.cos(tilt);
-  const sinT = Math.sin(tilt);
-
-  nodes.forEach((node, idx) => {
-    if (node.id === centerId) {
-      out.set(node.id, new THREE.Vector3(0, 0, 0));
-      return;
-    }
-    const hop = dist.get(node.id) ?? 4;
-    const baseR = 20 + Math.min(hop, 5) * 13 + hashString(node.id + ':r') * 11;
-    const angle = hashString(node.id + ':ang') * Math.PI * 2 + idx * 0.13;
-    const funnelY = -12 / (baseR * 0.12) + (hashString(node.id + ':h') - 0.5) * (2.2 + hop * 1.0);
-    const x0 = Math.cos(angle) * baseR;
-    const z0 = Math.sin(angle) * baseR;
-    const y1 = funnelY * cosT - z0 * sinT;
-    const z1 = funnelY * sinT + z0 * cosT;
-    out.set(node.id, new THREE.Vector3(x0, y1, z1));
-  });
-  return out;
-}
-
-/** 4. Sphere: Fibonacci Celestial Globe */
+/** 3. Sphere: Fibonacci Celestial Globe */
 function layoutSphere(nodes: MemoryNode[]): Map<string, THREE.Vector3> {
   const out = new Map<string, THREE.Vector3>();
   const sorted = [...nodes].sort((a, b) => (a.project + a.type).localeCompare(b.project + b.type));
