@@ -1,0 +1,78 @@
+# NeuroVault
+
+Local-first 3D AI Memory and Knowledge Graph desktop app inspired by Obsidian, built with **Go + Wails v2** (`webkit2_41`), **React 19 + Three.js**, and an integrated **Fish** PTY terminal.
+
+## Features
+
+- **Single Native Binary + Web Bridge**: Compiles into one Go + Wails v2 desktop binary (`~13 MB`) using system WebKitGTK 4.1 with hardware-accelerated WebGL and embedded frontend assets (`//go:embed`). Also supports headless/browser mode via `--web --port 7420`.
+- **8 Morphing 3D Graph Topologies**: Switch smoothly between `Normal` (Force-Directed 3D), `Galaxy` (4-Arm Spiral), `Blackhole` (Event Horizon + Accretion Disk), `Sphere` (Fibonacci Globe), `Space` (Constellations), `Brain` (Dual-Hemisphere Cortex), `Helix` (Chronological DNA), and `Tree` (Hierarchy Pyramid).
+- **Digital Indicator Star Nodes & Neon Orb Pulses**: Custom GLSL shaders render nodes as luminous stars with 4-point diffraction flares and notched telemetry rings, paired with glowing round neon orbs traveling along edges.
+- **3-Mode Node Labels**: Switch between `Off` (hover/selected only, default), `Core` (top hub nodes by relation count), and `Subnodes` (core plus intermediate parent subnodes, excluding leaf nodes).
+- **Semantic Node and Relation Descriptions**: Inspect and edit Node Descriptions, Relation Types (`implements`, `depends_on`, `logs_for`, `specifies`, `blocks`, `inspired_by`, `references`, `custom`), and Relation Descriptions stored in `<vault>/.neurovault/meta.json` without modifying your Obsidian Markdown.
+- **Obsidian Core & Project Management**: File Explorer, Split Markdown Editor with `[[Wikilink]]` autocomplete, Quick Switcher (`Ctrl+K`), Project Hub, Kanban Task Board synced to Markdown checkboxes, `Active_Context.md` Switcher, and Session Log Creator.
+- **AI Memory Power-Ups**: Time-Travel Memory Playback, 1-Click AI Context Pack Builder (Markdown/JSON), Shortest Path Finder, Orphan and Broken Link Detector, Live `fsnotify` File Watcher, Camera Bookmarks, Cinematic Tour, and Local MCP Bridge.
+- **Integrated Fish Terminal**: Dockable `xterm.js` terminal (`Ctrl+\``) backed by a real Go PTY (`creack/pty`) running `/usr/bin/fish`, with quick directory switching to the Vault or active project.
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl+K` | Open Quick Switcher |
+| `Ctrl+\`` | Toggle Integrated Fish Terminal |
+| `Ctrl+S` | Save active Markdown note |
+| `Double-Click Node` | Fly 3D camera to node |
+| `Scroll / Pinch` | Zoom 3D memory graph (UI chrome zoom stays locked) |
+
+## Local MCP and REST API
+
+When running in either Desktop or `--web` mode, NeuroVault exposes localhost endpoints for AI agent integration:
+
+| Method | Endpoint | Purpose |
+| :--- | :--- | :--- |
+| `GET` | `/api/health` | Health check, active vault path, Fish shell path, and `wsBase` |
+| `GET` | `/api/graph` | Full parsed nodes, semantic edges, projects, tasks, and analytics |
+| `GET` | `/api/context-pack?node=<id>&depth=1&format=markdown` | Build 1-hop or 2-hop AI Context Pack |
+| `GET` | `/api/analytics/path?from=<id>&to=<id>` | Undirected BFS shortest path |
+| `GET` | `/api/mcp/tools` | List available MCP bridge tools |
+| `POST` | `/api/mcp/call` | Invoke `list_projects`, `search_nodes`, `get_context_pack`, `shortest_path`, or `upsert_relation` |
+
+## Build and Run (Arch Linux / Wayland)
+
+Prerequisites: Go 1.24+, Node.js 20+, `webkit2gtk-4.1`, `gtk3`, `fish`.
+
+```bash
+# Install frontend dependencies
+cd frontend && npm install && cd ..
+
+# Build frontend and Wails v2 production binary
+make build
+
+# Run native Desktop App (auto-loads ~/Documents/Obsidian Vault/AI_Memory)
+./neurovault
+
+# Run local web / API server mode
+./neurovault --web --port 7420
+
+# Open a custom Markdown vault
+./neurovault --vault "/path/to/vault"
+
+# Run Go tests
+make test
+
+# Install binary, icons, and desktop entry
+make install
+```
+
+## Project Layout
+
+```text
+NeuroVault/
+├── assets/               # Digital SVG/PNG app icon and .desktop launcher
+├── cmd/neurovault/       # Main entrypoint (Wails v2 desktop + --web server)
+├── frontend/             # React 19 + TypeScript + Tailwind v4 + Three.js + xterm.js
+└── internal/
+    ├── server/           # REST API, WebSocket events, and Local MCP bridge
+    ├── terminal/         # Go PTY Fish shell WebSocket handler
+    ├── vault/            # Markdown/Wikilink/Canvas parser, emoji sanitizer, analytics
+    └── webview/          # Wails v2 desktop window shell
+```

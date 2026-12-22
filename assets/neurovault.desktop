@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=NeuroVault
+Comment=3D AI Memory and Knowledge Graph (Go + Wails v2 + Fish)
+Exec=neurovault
+Icon=neurovault
+Terminal=false
+Type=Application
+Categories=Development;Utility;Office;
+StartupWMClass=neurovault

@@ -1,0 +1,6 @@
+neurovault
+frontend/node_modules/
+frontend/dist/*
+!frontend/dist/index.html
+.DS_Store
+*.log

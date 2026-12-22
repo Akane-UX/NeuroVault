@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/components/AnalyticsPanel.tsx","./src/components/FileSidebar.tsx","./src/components/FishTerminal.tsx","./src/components/InspectorDrawer.tsx","./src/components/MarkdownEditor.tsx","./src/components/ProjectHub.tsx","./src/components/Universe3D.tsx","./src/engine/layouts3d.ts"],"version":"5.7.3"}
