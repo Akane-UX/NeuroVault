@@ -417,17 +417,23 @@ export const Universe3D: React.FC<Universe3DProps> = ({
     camera.position.set(...initPreset.camPos);
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: false, // Faster compositing in WebKitGTK WebGL without hurting additive star shaders
+      antialias: false,
       alpha: false,
       powerPreference: 'high-performance',
     });
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    // Keep DPR=1 for fast WebKitGTK Wayland SHM compositing without frame queue stalls
+    const dpr = 1;
     renderer.setPixelRatio(dpr);
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setClearColor(0x06080e, 1);
     renderer.domElement.style.touchAction = 'none';
     renderer.domElement.style.display = 'block';
     container.appendChild(renderer.domElement);
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -819,13 +825,17 @@ export const Universe3D: React.FC<Universe3DProps> = ({
 
     let animId = 0;
     let frame = 0;
+    let lastRenderTime = 0;
+    const MIN_FRAME_MS = 1000 / 60; // Cap at 60 FPS on 144Hz monitors to prevent compositor queue saturation
     const projVec = new THREE.Vector3();
 
     const animate = () => {
       animId = requestAnimationFrame(animate);
       if (document.hidden) return;
-      frame++;
       const now = performance.now();
+      if (now - lastRenderTime < MIN_FRAME_MS) return;
+      lastRenderTime = now;
+      frame++;
       const st = stateRef.current;
       starNodeMaterial.uniforms.uTime.value = now * 0.001;
 
@@ -1070,6 +1080,7 @@ export const Universe3D: React.FC<Universe3DProps> = ({
     return () => {
       cancelAnimationFrame(animId);
       ro.disconnect();
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('wheel', onWheel, { capture: true });
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);

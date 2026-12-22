@@ -171,7 +171,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       </div>
 
       {/* File Tree */}
-      <div className="flex-1 overflow-y-auto p-2 text-xs">
+      <div className="flex-1 overflow-y-auto p-2 text-xs nv-scroll-isolated">
         {fileTree?.children?.map((child) => (
           <TreeRow
             key={child.path}

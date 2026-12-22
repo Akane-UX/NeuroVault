@@ -3,8 +3,8 @@
 :root {
   color-scheme: dark;
   --nv-bg: #06080e;
-  --nv-surface: rgba(12, 16, 24, 0.92);
-  --nv-surface-solid: #0c1018;
+  --nv-surface: rgba(11, 15, 23, 0.95);
+  --nv-surface-solid: #0b0f17;
   --nv-border: rgba(161, 161, 170, 0.16);
 }
 
@@ -19,27 +19,16 @@ body,
   font-family: 'Geist', 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
 }
 
-.nv-panel {
-  background: var(--nv-surface);
-  border: 1px solid var(--nv-border);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .nv-panel {
-    background: var(--nv-surface-solid);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
-
-/* Alias kept for existing references */
+/* Crisp opaque-tinted instrument panels: zero backdrop-filter readback over 60fps WebGL */
+.nv-panel,
 .nv-glass {
   background: var(--nv-surface);
   border: 1px solid var(--nv-border);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+}
+
+.nv-scroll-isolated {
+  contain: layout style paint;
+  overscroll-behavior: contain;
 }
 
 * {
