@@ -520,21 +520,6 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     // Style-specific ambient geometry
     const ambientProps: Record<string, THREE.Object3D> = {};
 
-    const galGroup = new THREE.Group();
-    const galCore = new THREE.Mesh(
-      new THREE.SphereGeometry(5.2, 20, 20),
-      new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.18 })
-    );
-    const galHalo = new THREE.Mesh(
-      new THREE.RingGeometry(7, 68, 64),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.04 })
-    );
-    galHalo.rotation.x = Math.PI / 2;
-    galGroup.add(galCore, galHalo);
-    galGroup.visible = false;
-    scene.add(galGroup);
-    ambientProps.galaxy = galGroup;
-
     const sphereGrid = new THREE.Mesh(
       new THREE.SphereGeometry(48, 24, 16),
       new THREE.MeshBasicMaterial({ color: 0x22d3ee, wireframe: true, transparent: true, opacity: 0.05 })
