@@ -28,14 +28,15 @@ var (
 )
 
 type Manager struct {
-	mu          sync.RWMutex
-	vaultPath   string
-	meta        VaultMetaStore
-	graph       GraphData
-	watcher     *fsnotify.Watcher
-	stopWatch   chan struct{}
-	subscribers map[chan VaultEvent]struct{}
-	subMu       sync.RWMutex
+	mu            sync.RWMutex
+	vaultPath     string
+	meta          VaultMetaStore
+	graph         GraphData
+	watcher       *fsnotify.Watcher
+	stopWatch     chan struct{}
+	subscribers   map[chan VaultEvent]struct{}
+	subMu         sync.RWMutex
+	lastSelfWrite time.Time
 }
 
 func NewManager(initialPath string) (*Manager, error) {
@@ -219,15 +220,28 @@ func (m *Manager) startWatcherLocked() {
 	m.stopWatch = stop
 
 	go func() {
+		var watchMu sync.Mutex
 		var timer *time.Timer
 		changed := map[string]struct{}{}
 		flush := func() {
-			var ids []string
+			watchMu.Lock()
+			if len(changed) == 0 {
+				watchMu.Unlock()
+				return
+			}
+			ids := make([]string, 0, len(changed))
 			for id := range changed {
 				ids = append(ids, id)
 			}
 			changed = map[string]struct{}{}
+			watchMu.Unlock()
+
 			m.mu.Lock()
+			// Skip duplicate rebuild if this change came from our own SaveNote within 700ms
+			if time.Since(m.lastSelfWrite) < 700*time.Millisecond {
+				m.mu.Unlock()
+				return
+			}
 			_ = m.rebuildLocked()
 			vp := m.vaultPath
 			m.mu.Unlock()
@@ -241,9 +255,11 @@ func (m *Manager) startWatcherLocked() {
 		for {
 			select {
 			case <-stop:
+				watchMu.Lock()
 				if timer != nil {
 					timer.Stop()
 				}
+				watchMu.Unlock()
 				return
 			case ev, ok := <-w.Events:
 				if !ok {
@@ -264,12 +280,14 @@ func (m *Manager) startWatcherLocked() {
 					continue
 				}
 				if rel, err := filepath.Rel(m.vaultPath, ev.Name); err == nil {
+					watchMu.Lock()
 					changed[relToNodeID(filepath.ToSlash(rel))] = struct{}{}
+					if timer != nil {
+						timer.Stop()
+					}
+					timer = time.AfterFunc(300*time.Millisecond, flush)
+					watchMu.Unlock()
 				}
-				if timer != nil {
-					timer.Stop()
-				}
-				timer = time.AfterFunc(250*time.Millisecond, flush)
 			case _, ok := <-w.Errors:
 				if !ok {
 					return
@@ -983,6 +1001,7 @@ func (m *Manager) SaveNote(relPath, content string) error {
 		m.mu.Unlock()
 		return err
 	}
+	m.lastSelfWrite = time.Now()
 	_ = m.rebuildLocked()
 	vp := m.vaultPath
 	m.mu.Unlock()
@@ -1149,6 +1168,7 @@ func (m *Manager) UpdateActiveContext(projectName, status string) error {
 		m.mu.Unlock()
 		return err
 	}
+	m.lastSelfWrite = time.Now()
 	_ = m.rebuildLocked()
 	vp := m.vaultPath
 	m.mu.Unlock()

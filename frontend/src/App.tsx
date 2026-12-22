@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Columns2,
@@ -53,8 +53,8 @@ export function App() {
   const [liveConnected, setLiveConnected] = useState(false);
 
   const [editorPath, setEditorPath] = useState<string | null>(null);
-  const [editorContent, setEditorContent] = useState('');
-  const [editorDirty, setEditorDirty] = useState(false);
+  const [editorInitialContent, setEditorInitialContent] = useState('');
+  const [editorVersion, setEditorVersion] = useState(0);
 
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
@@ -173,28 +173,44 @@ export function App() {
     return graph.nodes.find((n) => n.id === selectedNodeId) || null;
   }, [graph, selectedNodeId]);
 
-  const openNoteInEditor = async (node: MemoryNode) => {
+  const openNoteInEditor = useCallback(async (node: MemoryNode) => {
     try {
       const res = await api.getNote(node.path);
       setEditorPath(res.path);
-      setEditorContent(res.content);
-      setEditorDirty(false);
+      setEditorInitialContent(res.content);
+      setEditorVersion((v) => v + 1);
       setSelectedNodeId(node.id);
       setSelectedEdge(null);
-      if (viewMode !== 'split') setViewMode('split');
+      setViewMode((cur) => (cur !== 'split' ? 'split' : cur));
     } catch {
       showToast('Could not open note');
     }
-  };
+  }, []);
 
-  const handleSelectNode = (nodeId: string | null) => {
+  const handleSelectNode = useCallback((nodeId: string | null) => {
     setSelectedNodeId(nodeId);
     setSelectedEdge(null);
     if (nodeId && viewMode === 'split' && graph) {
       const found = graph.nodes.find((n) => n.id === nodeId);
       if (found) openNoteInEditor(found);
     }
-  };
+  }, [viewMode, graph, openNoteInEditor]);
+
+  const handleSelectEdge = useCallback((e: MemoryEdge | null) => {
+    setSelectedEdge(e);
+    if (e) setSelectedNodeId(null);
+  }, []);
+
+  const handleSaveBookmarks = useCallback(async (bms: CameraBookmark[]) => {
+    await api.saveBookmarks(bms);
+    setGraph((g) => (g ? { ...g, bookmarks: bms } : g));
+    showToast('Saved camera bookmark');
+  }, []);
+
+  const handleSaveEditorNote = useCallback(async (path: string, nextContent: string) => {
+    await api.saveNote(path, nextContent);
+    showToast(`Saved ${path}`);
+  }, []);
 
   const handleFocusNode3D = (nodeId: string) => {
     setSelectedNodeId(nodeId);
@@ -214,7 +230,7 @@ export function App() {
     }
   };
 
-  const handleNavigateWikilink = (target: string) => {
+  const handleNavigateWikilink = useCallback((target: string) => {
     if (!graph) return;
     const clean = target.replace(/\.md$/, '').trim();
     const match =
@@ -227,7 +243,7 @@ export function App() {
     } else {
       showToast(`Linked note not found: ${target}`);
     }
-  };
+  }, [graph, openNoteInEditor]);
 
   const quickResults = useMemo(() => {
     if (!graph) return [];
@@ -361,10 +377,9 @@ export function App() {
               const title = relPath.replace(/\.md$/, '').split('/').pop() || 'Note';
               const template = `# ${title}\n\nDescription of this memory node.\n\n---\n**Backlinks**: [[00_Memory_Index]] | [[Active_Context]]\n`;
               await api.saveNote(relPath, template);
-              await refreshGraph();
               setEditorPath(relPath);
-              setEditorContent(template);
-              setEditorDirty(false);
+              setEditorInitialContent(template);
+              setEditorVersion((v) => v + 1);
               setViewMode('split');
               showToast(`Created ${relPath}`);
             }}
@@ -382,19 +397,12 @@ export function App() {
                 selectedNodeId={selectedNodeId}
                 selectedEdgeId={selectedEdge?.id || null}
                 onSelectNode={handleSelectNode}
-                onSelectEdge={(e) => {
-                  setSelectedEdge(e);
-                  if (e) setSelectedNodeId(null);
-                }}
+                onSelectEdge={handleSelectEdge}
                 focusRequest={focusRequest}
                 highlightedPath={highlightedPath}
                 pulseNodeIds={pulseNodeIds}
                 bookmarks={graph.bookmarks || []}
-                onSaveBookmarks={async (bms: CameraBookmark[]) => {
-                  await api.saveBookmarks(bms);
-                  setGraph((g) => (g ? { ...g, bookmarks: bms } : g));
-                  showToast('Saved camera bookmark');
-                }}
+                onSaveBookmarks={handleSaveBookmarks}
               />
             </div>
           )}
@@ -403,20 +411,10 @@ export function App() {
             <div className="w-1/2 h-full">
               <MarkdownEditor
                 notePath={editorPath}
-                content={editorContent}
+                initialContent={editorInitialContent}
+                contentVersion={editorVersion}
                 allNodes={graph.nodes}
-                dirty={editorDirty}
-                onChange={(val) => {
-                  setEditorContent(val);
-                  setEditorDirty(true);
-                }}
-                onSave={async () => {
-                  if (!editorPath) return;
-                  await api.saveNote(editorPath, editorContent);
-                  setEditorDirty(false);
-                  await refreshGraph();
-                  showToast(`Saved ${editorPath}`);
-                }}
+                onSave={handleSaveEditorNote}
                 onNavigateWikilink={handleNavigateWikilink}
               />
             </div>

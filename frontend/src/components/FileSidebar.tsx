@@ -29,7 +29,7 @@ interface FileSidebarProps {
 
 const TYPE_PILLS = ['all', 'moc', 'project', 'log', 'prd', 'concept', 'agent', 'note'];
 
-export const FileSidebar: React.FC<FileSidebarProps> = ({
+export const FileSidebar: React.FC<FileSidebarProps> = React.memo(({
   vaultPath,
   vaultName,
   fileTree,
@@ -184,7 +184,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       </div>
     </aside>
   );
-};
+});
 
 const TreeRow: React.FC<{
   node: FileTreeNode;

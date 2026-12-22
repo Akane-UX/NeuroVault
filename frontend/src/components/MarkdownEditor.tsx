@@ -1,30 +1,67 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Eye, FileCode2, Save, Columns2 } from 'lucide-react';
+import { Columns2, Eye, FileCode2, Save } from 'lucide-react';
 import type { MemoryNode } from '../types';
 
 interface MarkdownEditorProps {
   notePath: string | null;
-  content: string;
+  initialContent: string;
+  contentVersion: number;
   allNodes: MemoryNode[];
-  onChange: (val: string) => void;
-  onSave: () => Promise<void>;
+  onSave: (path: string, content: string) => Promise<void>;
   onNavigateWikilink: (target: string) => void;
-  dirty: boolean;
 }
 
-export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
+const PREVIEW_LINE_CAP = 320;
+
+export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   notePath,
-  content,
+  initialContent,
+  contentVersion,
   allNodes,
-  onChange,
   onSave,
   onNavigateWikilink,
-  dirty,
 }) => {
-  const [mode, setMode] = useState<'split' | 'edit' | 'preview'>('split');
+  // Local isolated editing state so typing NEVER re-renders App, Universe3D, or FileSidebar!
+  const [content, setContent] = useState(initialContent);
+  const [dirty, setDirty] = useState(false);
+  const [mode, setMode] = useState<'split' | 'edit' | 'preview'>('edit');
   const [saving, setSaving] = useState(false);
   const [wikiQuery, setWikiQuery] = useState<string | null>(null);
+  const [debouncedPreviewText, setDebouncedPreviewText] = useState(initialContent);
+  const [showFullPreview, setShowFullPreview] = useState(false);
+
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const contentRef = useRef(content);
+  contentRef.current = content;
+
+  // Sync only when switching note or reloading from disk
+  useEffect(() => {
+    setContent(initialContent);
+    setDebouncedPreviewText(initialContent);
+    setDirty(false);
+    setWikiQuery(null);
+    setShowFullPreview(false);
+  }, [notePath, contentVersion]);
+
+  // Debounce preview parsing by 280ms so typing stays 0ms-latency even on 100KB+ notes
+  useEffect(() => {
+    if (mode === 'edit') return;
+    const t = window.setTimeout(() => {
+      setDebouncedPreviewText(content);
+    }, 280);
+    return () => window.clearTimeout(t);
+  }, [content, mode]);
+
+  const handleSave = async () => {
+    if (!notePath || saving) return;
+    setSaving(true);
+    try {
+      await onSave(notePath, contentRef.current);
+      setDirty(false);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -35,27 +72,21 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [content, notePath]);
-
-  const handleSave = async () => {
-    if (!notePath) return;
-    setSaving(true);
-    try {
-      await onSave();
-    } finally {
-      setSaving(false);
-    }
-  };
+  }, [notePath, saving]);
 
   const handleTextChange = (val: string) => {
-    onChange(val);
+    setContent(val);
+    if (!dirty) setDirty(true);
     const el = textareaRef.current;
     if (!el) return;
-    const before = val.slice(0, el.selectionStart);
-    const m = before.match(/\[\[([^\[\]\n]*)$/);
+    const pos = el.selectionStart;
+    // Only inspect the last 80 chars before cursor instead of slicing a 138KB string!
+    const start = Math.max(0, pos - 80);
+    const snippet = val.slice(start, pos);
+    const m = snippet.match(/\[\[([^\[\]\n]*)$/);
     if (m) {
       setWikiQuery(m[1]);
-    } else {
+    } else if (wikiQuery !== null) {
       setWikiQuery(null);
     }
   };
@@ -75,62 +106,78 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     const before = content.slice(0, pos);
     const after = content.slice(pos);
     const replaced = before.replace(/\[\[([^\[\]\n]*)$/, `[[${nodeId}]]`);
-    onChange(replaced + after);
+    setContent(replaced + after);
+    setDirty(true);
     setWikiQuery(null);
-    setTimeout(() => {
+    window.setTimeout(() => {
       el.focus();
       el.setSelectionRange(replaced.length, replaced.length);
     }, 10);
   };
 
+  const previewResult = useMemo(() => {
+    if (mode === 'edit') return { nodes: null, truncated: false, totalLines: 0 };
+    const allLines = debouncedPreviewText.split('\n');
+    const truncated = !showFullPreview && allLines.length > PREVIEW_LINE_CAP;
+    const slice = truncated ? allLines.slice(0, PREVIEW_LINE_CAP) : allLines;
+    return {
+      nodes: renderSimpleMarkdown(slice, onNavigateWikilink),
+      truncated,
+      totalLines: allLines.length,
+    };
+  }, [debouncedPreviewText, mode, showFullPreview, onNavigateWikilink]);
+
   if (!notePath) {
     return (
-      <div className="h-full flex items-center justify-center text-slate-500 text-sm bg-[#080c16]">
-        Select any node or file to inspect & edit Markdown.
+      <div className="h-full flex items-center justify-center text-zinc-500 text-sm bg-[#080c14]">
+        Select any node or file to inspect and edit Markdown.
       </div>
     );
   }
 
   return (
-    <div className="h-full flex flex-col bg-[#080c16] border-l border-slate-800/80">
+    <div className="h-full flex flex-col bg-[#080c14] border-l border-zinc-800 nv-scroll-isolated">
       {/* Toolbar */}
-      <div className="px-3 py-2 border-b border-slate-800/80 flex items-center justify-between gap-2 bg-slate-950/60">
+      <div className="px-3 py-2 border-b border-zinc-800 flex items-center justify-between gap-2 bg-[#090c12]">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs font-mono text-slate-200 truncate">{notePath}</span>
-          {dirty && <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="Unsaved changes" />}
+          <span className="text-xs font-mono text-zinc-200 truncate">{notePath}</span>
+          {dirty && <span className="size-2 rounded-full bg-cyan-400 shrink-0" title="Unsaved changes" />}
         </div>
 
-        <div className="flex items-center gap-1">
-          <div className="flex rounded-lg bg-slate-900 p-0.5 border border-slate-800">
+        <div className="flex items-center gap-1.5">
+          <div className="flex rounded-lg bg-zinc-900 p-0.5 border border-zinc-800">
             <button
               onClick={() => setMode('edit')}
-              className={`p-1 rounded text-xs cursor-pointer ${mode === 'edit' ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400'}`}
-              title="Edit Only"
+              aria-label="Edit mode"
+              className={`p-1 rounded-md text-xs cursor-pointer ${mode === 'edit' ? 'bg-cyan-500/20 text-cyan-300' : 'text-zinc-400 hover:text-zinc-100'}`}
+              title="Edit Only (Fastest)"
             >
-              <FileCode2 className="w-3.5 h-3.5" />
+              <FileCode2 className="size-3.5" />
             </button>
             <button
               onClick={() => setMode('split')}
-              className={`p-1 rounded text-xs cursor-pointer ${mode === 'split' ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400'}`}
+              aria-label="Split editor and preview"
+              className={`p-1 rounded-md text-xs cursor-pointer ${mode === 'split' ? 'bg-cyan-500/20 text-cyan-300' : 'text-zinc-400 hover:text-zinc-100'}`}
               title="Split View"
             >
-              <Columns2 className="w-3.5 h-3.5" />
+              <Columns2 className="size-3.5" />
             </button>
             <button
               onClick={() => setMode('preview')}
-              className={`p-1 rounded text-xs cursor-pointer ${mode === 'preview' ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400'}`}
-              title="Live Preview"
+              aria-label="Preview mode"
+              className={`p-1 rounded-md text-xs cursor-pointer ${mode === 'preview' ? 'bg-cyan-500/20 text-cyan-300' : 'text-zinc-400 hover:text-zinc-100'}`}
+              title="Preview Only"
             >
-              <Eye className="w-3.5 h-3.5" />
+              <Eye className="size-3.5" />
             </button>
           </div>
 
           <button
             onClick={handleSave}
-            disabled={saving}
-            className="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 text-xs flex items-center gap-1 cursor-pointer"
+            disabled={saving || !dirty}
+            className="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 text-xs flex items-center gap-1 cursor-pointer disabled:opacity-40"
           >
-            <Save className="w-3.5 h-3.5" />
+            <Save className="size-3.5" />
             <span>{saving ? 'Saving' : 'Save'}</span>
           </button>
         </div>
@@ -139,30 +186,29 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       {/* Editor + Preview */}
       <div className="flex-1 flex min-h-0 relative">
         {(mode === 'edit' || mode === 'split') && (
-          <div className={`relative h-full ${mode === 'split' ? 'w-1/2 border-r border-slate-800/80' : 'w-full'}`}>
+          <div className={`relative h-full ${mode === 'split' ? 'w-1/2 border-r border-zinc-800' : 'w-full'}`}>
             <textarea
               ref={textareaRef}
               value={content}
               onChange={(e) => handleTextChange(e.target.value)}
               spellCheck={false}
-              className="w-full h-full resize-none bg-transparent p-4 text-xs leading-relaxed font-mono text-slate-200 focus:outline-none"
+              className="w-full h-full resize-none bg-transparent p-4 text-xs leading-relaxed font-mono text-zinc-200 focus:outline-none nv-scroll-isolated"
               placeholder="Write Obsidian-flavored Markdown with [[Wikilinks]]..."
             />
 
-            {/* [[Wikilink]] Autocomplete Popover */}
             {suggestions.length > 0 && (
-              <div className="absolute bottom-3 left-4 right-4 z-30 nv-glass rounded-xl p-1.5 shadow-2xl border-cyan-500/40 max-h-48 overflow-y-auto">
-                <div className="text-[10px] uppercase tracking-wider text-cyan-400 px-2 py-0.5 font-semibold">
+              <div className="absolute bottom-3 left-4 right-4 z-30 nv-panel rounded-lg p-1.5 shadow-xl border-cyan-500/40 max-h-48 overflow-y-auto">
+                <div className="text-[10px] uppercase text-cyan-400 px-2 py-0.5 font-semibold">
                   Insert [[Wikilink]]
                 </div>
                 {suggestions.map((s) => (
                   <button
                     key={s.id}
                     onClick={() => insertWikilink(s.id)}
-                    className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-cyan-500/15 text-xs flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full text-left px-2 py-1.5 rounded-md hover:bg-cyan-500/15 text-xs flex items-center justify-between gap-2 cursor-pointer"
                   >
-                    <span className="text-slate-100 truncate">{s.title}</span>
-                    <span className="text-[10px] font-mono text-slate-400 truncate">{s.id}</span>
+                    <span className="text-zinc-100 truncate">{s.title}</span>
+                    <span className="text-[10px] font-mono text-zinc-400 truncate">{s.id}</span>
                   </button>
                 ))}
               </div>
@@ -171,17 +217,29 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
         )}
 
         {(mode === 'preview' || mode === 'split') && (
-          <div className={`h-full overflow-y-auto p-4 text-xs leading-relaxed text-slate-200 space-y-2 ${mode === 'split' ? 'w-1/2' : 'w-full'}`}>
-            {renderSimpleMarkdown(content, onNavigateWikilink)}
+          <div className={`h-full overflow-y-auto p-4 text-xs leading-relaxed text-zinc-200 space-y-2 nv-scroll-isolated ${mode === 'split' ? 'w-1/2' : 'w-full'}`}>
+            {previewResult.nodes}
+            {previewResult.truncated && (
+              <div className="pt-3 border-t border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400">
+                <span className="tabular-nums">
+                  Showing first {PREVIEW_LINE_CAP} of {previewResult.totalLines} lines for responsiveness.
+                </span>
+                <button
+                  onClick={() => setShowFullPreview(true)}
+                  className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-cyan-300 cursor-pointer"
+                >
+                  Render all lines
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
     </div>
   );
-};
+});
 
-function renderSimpleMarkdown(md: string, onLink: (target: string) => void): React.ReactNode {
-  const lines = md.split('\n');
+function renderSimpleMarkdown(lines: string[], onLink: (target: string) => void): React.ReactNode {
   return lines.map((line, i) => {
     if (line.startsWith('### ')) {
       return (
@@ -192,7 +250,7 @@ function renderSimpleMarkdown(md: string, onLink: (target: string) => void): Rea
     }
     if (line.startsWith('## ')) {
       return (
-        <h2 key={i} className="text-base font-bold text-slate-100 pt-3 border-b border-slate-800 pb-1">
+        <h2 key={i} className="text-base font-bold text-zinc-100 pt-3 border-b border-zinc-800 pb-1">
           {renderInline(line.slice(3), onLink)}
         </h2>
       );
@@ -206,7 +264,7 @@ function renderSimpleMarkdown(md: string, onLink: (target: string) => void): Rea
     }
     if (line.startsWith('> ')) {
       return (
-        <blockquote key={i} className="border-l-2 border-cyan-500/60 pl-3 py-0.5 text-slate-300 bg-cyan-950/20 rounded-r">
+        <blockquote key={i} className="border-l-2 border-cyan-500/60 pl-3 py-0.5 text-zinc-300 bg-cyan-950/20 rounded-r">
           {renderInline(line.slice(2), onLink)}
         </blockquote>
       );
@@ -217,7 +275,7 @@ function renderSimpleMarkdown(md: string, onLink: (target: string) => void): Rea
       return (
         <div key={i} className="flex items-start gap-2 pl-1">
           <input type="checkbox" readOnly checked={checked} className="mt-0.5 accent-cyan-400" />
-          <span className={checked ? 'line-through text-slate-500' : 'text-slate-200'}>
+          <span className={checked ? 'line-through text-zinc-500' : 'text-zinc-200'}>
             {renderInline(txt, onLink)}
           </span>
         </div>
@@ -226,13 +284,13 @@ function renderSimpleMarkdown(md: string, onLink: (target: string) => void): Rea
     if (/^\s*[-*]\s+/.test(line)) {
       return (
         <div key={i} className="flex items-start gap-2 pl-2">
-          <span className="text-cyan-400">•</span>
+          <span className="text-cyan-400">-</span>
           <span>{renderInline(line.replace(/^\s*[-*]\s+/, ''), onLink)}</span>
         </div>
       );
     }
     if (line.trim() === '---') {
-      return <hr key={i} className="border-slate-800 my-2" />;
+      return <hr key={i} className="border-zinc-800 my-2" />;
     }
     if (line.trim() === '') return <div key={i} className="h-1.5" />;
     return <p key={i}>{renderInline(line, onLink)}</p>;
@@ -257,7 +315,7 @@ function renderInline(text: string, onLink: (target: string) => void): React.Rea
     }
     if (part.startsWith('`') && part.endsWith('`')) {
       return (
-        <code key={idx} className="px-1 py-0.5 rounded bg-slate-800/90 text-amber-300 font-mono text-[11px]">
+        <code key={idx} className="px-1 py-0.5 rounded bg-zinc-800/90 text-cyan-200 font-mono text-[11px]">
           {part.slice(1, -1)}
         </code>
       );

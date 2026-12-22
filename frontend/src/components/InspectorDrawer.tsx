@@ -49,7 +49,7 @@ interface InspectorDrawerProps {
 
 const NODE_TYPES = ['moc', 'project', 'log', 'prd', 'concept', 'agent', 'note'];
 
-export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
+export const InspectorDrawer: React.FC<InspectorDrawerProps> = React.memo(({
   node,
   edge,
   allNodes,
@@ -477,4 +477,4 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
       </div>
     </aside>
   );
-};
+});

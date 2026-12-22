@@ -161,7 +161,7 @@ const PULSE_FRAGMENT_SHADER = `
   }
 `;
 
-export const Universe3D: React.FC<Universe3DProps> = ({
+export const Universe3D: React.FC<Universe3DProps> = React.memo(({
   nodes,
   edges,
   style,
@@ -333,7 +333,10 @@ export const Universe3D: React.FC<Universe3DProps> = ({
   stateRef.current.autoRotate = autoRotate;
   stateRef.current.nodeScale = nodeScale;
   stateRef.current.tourActive = tourActive;
-  stateRef.current.colorsDirty = true;
+
+  useEffect(() => {
+    stateRef.current.colorsDirty = true;
+  }, [selectedNodeId, selectedEdgeId, highlightedPath, nodeScale, visibleNodes, visibleEdges]);
 
   useEffect(() => {
     if (pulseNodeIds.length > 0) {
@@ -356,10 +359,12 @@ export const Universe3D: React.FC<Universe3DProps> = ({
     prevStyle: GraphStyle;
   } | null>(null);
 
+  const blackholeFocusId = style === 'blackhole' ? selectedNodeId : null;
+
   useEffect(() => {
     const inst = threeRef.current;
     if (!inst) return;
-    const nextTargets = computeLayoutPositions(style, visibleNodes, visibleEdges, selectedNodeId);
+    const nextTargets = computeLayoutPositions(style, visibleNodes, visibleEdges, blackholeFocusId);
     inst.targetPos = nextTargets;
     for (const [id, vec] of nextTargets) {
       const existing = inst.currentPos.get(id);
@@ -385,7 +390,7 @@ export const Universe3D: React.FC<Universe3DProps> = ({
       }
     }
     inst.ensureMeshCapacity(visibleNodes.length, visibleEdges.length);
-  }, [style, visibleNodes, visibleEdges, selectedNodeId]);
+  }, [style, visibleNodes, visibleEdges, blackholeFocusId]);
 
   useEffect(() => {
     if (!focusRequest || !threeRef.current) return;
@@ -833,7 +838,10 @@ export const Universe3D: React.FC<Universe3DProps> = ({
       animId = requestAnimationFrame(animate);
       if (document.hidden) return;
       const now = performance.now();
-      if (now - lastRenderTime < MIN_FRAME_MS) return;
+      const activeTag = document.activeElement?.tagName;
+      const isTyping = activeTag === 'TEXTAREA' || activeTag === 'INPUT';
+      const frameBudget = isTyping ? 120 : MIN_FRAME_MS;
+      if (now - lastRenderTime < frameBudget) return;
       lastRenderTime = now;
       frame++;
       const st = stateRef.current;
@@ -1388,7 +1396,7 @@ export const Universe3D: React.FC<Universe3DProps> = ({
       </div>
     </div>
   );
-};
+});
 
 function pointToSegmentDist(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
   const dx = x2 - x1;
