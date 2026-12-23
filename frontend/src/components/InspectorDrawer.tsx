@@ -343,7 +343,8 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = React.memo(({
                   return (
                     <div
                       key={e.id}
-                      onClick={() => onSelectEdge(e)}
+                      onClick={() => onFocusNode(otherId)}
+                      title={`Jump to ${otherId}`}
                       className="p-2 rounded-lg bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800/80 cursor-pointer transition"
                     >
                       <div className="flex items-center justify-between gap-1.5">
@@ -351,15 +352,21 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = React.memo(({
                           {isOut ? '→ ' : '← '}
                           {otherId}
                         </span>
-                        <span
-                          className="text-[9px] uppercase px-1.5 py-0.5 rounded font-semibold shrink-0"
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            onSelectEdge(e);
+                          }}
+                          title="Edit relation description"
+                          className="text-[9px] uppercase px-1.5 py-0.5 rounded font-semibold shrink-0 hover:brightness-125 cursor-pointer"
                           style={{
                             backgroundColor: `${RELATION_COLORS[e.relationType] || '#64748b'}25`,
                             color: RELATION_COLORS[e.relationType] || '#cbd5e1',
                           }}
                         >
                           {e.relationType}
-                        </span>
+                        </button>
                       </div>
                       <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">{e.description}</p>
                     </div>
@@ -378,7 +385,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = React.memo(({
           <div className="space-y-3.5">
             <div className="p-3 rounded-xl bg-slate-900/80 border border-amber-500/30 space-y-2">
               <button
-                onClick={() => onSelectNode(edge.source)}
+                onClick={() => onFocusNode(edge.source)}
                 className="text-xs font-semibold text-cyan-300 hover:underline block text-left truncate w-full cursor-pointer"
               >
                 {edge.source}
@@ -388,7 +395,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = React.memo(({
                 <span className="uppercase font-mono">{edgeType}</span>
               </div>
               <button
-                onClick={() => onSelectNode(edge.target)}
+                onClick={() => onFocusNode(edge.target)}
                 className="text-xs font-semibold text-cyan-300 hover:underline block text-left truncate w-full cursor-pointer"
               >
                 {edge.target}
