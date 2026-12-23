@@ -185,6 +185,84 @@ const PULSE_FRAGMENT_SHADER = `
   }
 `;
 
+// Soft glowing micro-orb shader for background & foreground space stars
+const BG_STAR_VERTEX_SHADER = `
+  attribute float aSize;
+  attribute float aPhase;
+  varying vec3 vColor;
+  varying float vTwinkle;
+  uniform float uPixelRatio;
+  uniform float uTime;
+  uniform float uMaxSize;
+
+  void main() {
+    vColor = color;
+    vTwinkle = 0.72 + 0.28 * sin(uTime * 1.35 + aPhase);
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    float depth = -mvPosition.z;
+    if (depth < 4.0) {
+      gl_PointSize = 0.0;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    gl_PointSize = clamp(aSize * (280.0 / max(40.0, depth)) * uPixelRatio, 1.8, uMaxSize);
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+const BG_STAR_FRAGMENT_SHADER = `
+  varying vec3 vColor;
+  varying float vTwinkle;
+  uniform float uOpacity;
+
+  void main() {
+    vec2 uv = gl_PointCoord - vec2(0.5);
+    float rSq = dot(uv, uv) * 4.0;
+    if (rSq > 1.0) discard;
+    float core = exp(-rSq * 16.0);
+    float halo = exp(-rSq * 3.2) * 0.55;
+    float alpha = clamp((core + halo) * vTwinkle * uOpacity, 0.0, 1.0);
+    if (alpha < 0.015) discard;
+    vec3 col = mix(vColor, vec3(1.0), clamp(core * 0.82, 0.0, 1.0));
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+// Soft out-of-focus atmospheric nebula cloud shader (deep contrasting hues behind graph)
+const NEBULA_VERTEX_SHADER = `
+  attribute float aSize;
+  varying vec3 vColor;
+  uniform float uPixelRatio;
+
+  void main() {
+    vColor = color;
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    float depth = -mvPosition.z;
+    if (depth < 20.0) {
+      gl_PointSize = 0.0;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    gl_PointSize = clamp(aSize * (360.0 / max(120.0, depth)) * uPixelRatio, 64.0, 220.0);
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+const NEBULA_FRAGMENT_SHADER = `
+  varying vec3 vColor;
+  uniform float uOpacity;
+
+  void main() {
+    vec2 uv = gl_PointCoord - vec2(0.5);
+    float rSq = dot(uv, uv) * 4.0;
+    if (rSq > 1.0) discard;
+    float cloud = exp(-rSq * 3.4) * (1.0 - rSq);
+    float alpha = cloud * uOpacity;
+    if (alpha < 0.004) discard;
+    gl_FragColor = vec4(vColor, alpha);
+  }
+`;
+
 export const Universe3D: React.FC<Universe3DProps> = React.memo(({
   nodes,
   edges,
@@ -569,36 +647,193 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     };
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false, capture: true });
 
-    // Background Starfield
-    const starCount = 900;
-    const starGeo = new THREE.BufferGeometry();
-    const starPos = new Float32Array(starCount * 3);
-    const starCol = new Float32Array(starCount * 3);
-    const bgPalette = [
-      new THREE.Color('#7dd3fc'),
-      new THREE.Color('#cbd5e1'),
-      new THREE.Color('#38bdf8'),
-      new THREE.Color('#94a3b8'),
-    ];
-    for (let i = 0; i < starCount; i++) {
-      const r = 210 + Math.random() * 500;
-      const th = Math.random() * Math.PI * 2;
-      const ph = Math.acos(2 * Math.random() - 1);
-      starPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
-      starPos[i * 3 + 1] = r * Math.cos(ph);
-      starPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
-      const c = bgPalette[i % bgPalette.length];
-      starCol[i * 3] = c.r;
-      starCol[i * 3 + 1] = c.g;
-      starCol[i * 3 + 2] = c.b;
-    }
-    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
-    const stars = new THREE.Points(
-      starGeo,
-      new THREE.PointsMaterial({ size: 1.15, vertexColors: true, transparent: true, opacity: 0.55 })
+    // 1. Deep Background Glowing Micro-Orb Starfield
+    const makeStarLayer = (
+      count: number,
+      rMin: number,
+      rMax: number,
+      sizeMin: number,
+      sizeMax: number,
+      opacity: number,
+      maxPx: number,
+      paletteHex: string[]
+    ) => {
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(count * 3);
+      const col = new Float32Array(count * 3);
+      const sizes = new Float32Array(count);
+      const phases = new Float32Array(count);
+      const palette = paletteHex.map((h) => new THREE.Color(h));
+      for (let i = 0; i < count; i++) {
+        const r = rMin + Math.random() * (rMax - rMin);
+        const th = Math.random() * Math.PI * 2;
+        const ph = Math.acos(2 * Math.random() - 1);
+        pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+        pos[i * 3 + 1] = r * Math.cos(ph);
+        pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+        const c = palette[i % palette.length];
+        col[i * 3] = c.r;
+        col[i * 3 + 1] = c.g;
+        col[i * 3 + 2] = c.b;
+        sizes[i] = sizeMin + Math.pow(Math.random(), 2.2) * (sizeMax - sizeMin);
+        phases[i] = Math.random() * Math.PI * 2;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+      geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uPixelRatio: { value: dpr },
+          uTime: { value: 0 },
+          uOpacity: { value: opacity },
+          uMaxSize: { value: maxPx },
+        },
+        vertexShader: BG_STAR_VERTEX_SHADER,
+        fragmentShader: BG_STAR_FRAGMENT_SHADER,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexColors: true,
+      });
+      return { points: new THREE.Points(geo, mat), geo, mat };
+    };
+
+    const bgStars = makeStarLayer(
+      1050,
+      230,
+      620,
+      2.4,
+      6.8,
+      0.56,
+      7.0,
+      ['#e2e8f0', '#bfdbfe', '#ddd6fe', '#94a3b8', '#fde68a']
     );
-    scene.add(stars);
+    scene.add(bgStars.points);
+
+    // 2. Foreground Parallax Micro-Orb Stardust (subtle glowing motes around the graph)
+    const fgStars = makeStarLayer(
+      140,
+      88,
+      195,
+      1.6,
+      4.0,
+      0.26,
+      5.2,
+      ['#e0f2fe', '#c7d2fe', '#e2e8f0']
+    );
+    scene.add(fgStars.points);
+
+    // 3. Soft Blurred Deep-Space Nebula Clouds (deep contrasting tones behind all nodes/relations)
+    const nebulaCount = 16;
+    const nebGeo = new THREE.BufferGeometry();
+    const nebPos = new Float32Array(nebulaCount * 3);
+    const nebCol = new Float32Array(nebulaCount * 3);
+    const nebSizes = new Float32Array(nebulaCount);
+    const nebulaPalette = [
+      new THREE.Color('#312e81'), // deep indigo
+      new THREE.Color('#4c1d95'), // muted cosmic violet
+      new THREE.Color('#134e4a'), // midnight teal
+      new THREE.Color('#1e3a8a'), // deep sapphire
+      new THREE.Color('#581c87'), // dark plum
+    ];
+    for (let i = 0; i < nebulaCount; i++) {
+      const r = 300 + (i % 4) * 38;
+      const th = (i / nebulaCount) * Math.PI * 2 + 0.35;
+      const ph = 0.45 + ((i * 0.618) % 1) * (Math.PI - 0.9);
+      nebPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+      nebPos[i * 3 + 1] = r * Math.cos(ph) * 0.72;
+      nebPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+      const c = nebulaPalette[i % nebulaPalette.length];
+      nebCol[i * 3] = c.r;
+      nebCol[i * 3 + 1] = c.g;
+      nebCol[i * 3 + 2] = c.b;
+      nebSizes[i] = 115 + (i % 3) * 42;
+    }
+    nebGeo.setAttribute('position', new THREE.BufferAttribute(nebPos, 3));
+    nebGeo.setAttribute('color', new THREE.BufferAttribute(nebCol, 3));
+    nebGeo.setAttribute('aSize', new THREE.BufferAttribute(nebSizes, 1));
+    const nebMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uPixelRatio: { value: dpr },
+        uOpacity: { value: 0.14 },
+      },
+      vertexShader: NEBULA_VERTEX_SHADER,
+      fragmentShader: NEBULA_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexColors: true,
+    });
+    const nebulaClouds = new THREE.Points(nebGeo, nebMat);
+    scene.add(nebulaClouds);
+
+    // 4. Distant Subtle Comets (3 slow drifting comets with tapered luminous tails)
+    const COMET_SEGMENTS = 18;
+    const cometGroup = new THREE.Group();
+    interface CometObj {
+      line: THREE.Line;
+      head: THREE.Points;
+      origin: THREE.Vector3;
+      dir: THREE.Vector3;
+      phase: number;
+      speed: number;
+      span: number;
+      tailLen: number;
+    }
+    const comets: CometObj[] = [];
+    const cometHeadMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uPixelRatio: { value: dpr },
+        uTime: { value: 0 },
+        uOpacity: { value: 0.85 },
+        uMaxSize: { value: 8.5 },
+      },
+      vertexShader: BG_STAR_VERTEX_SHADER,
+      fragmentShader: BG_STAR_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexColors: true,
+    });
+    const cometConfigs = [
+      { origin: new THREE.Vector3(-280, 145, -240), dir: new THREE.Vector3(0.86, -0.34, 0.38).normalize(), speed: 0.028, phase: 0.15, span: 560, tailLen: 46, tint: '#bae6fd' },
+      { origin: new THREE.Vector3(260, 120, -290), dir: new THREE.Vector3(-0.78, -0.45, 0.43).normalize(), speed: 0.022, phase: 0.58, span: 580, tailLen: 52, tint: '#ddd6fe' },
+      { origin: new THREE.Vector3(-160, -170, -310), dir: new THREE.Vector3(0.74, 0.56, 0.37).normalize(), speed: 0.019, phase: 0.82, span: 600, tailLen: 42, tint: '#fef3c7' },
+    ];
+    for (const cfg of cometConfigs) {
+      const tailGeo = new THREE.BufferGeometry();
+      const tailPos = new Float32Array(COMET_SEGMENTS * 3);
+      const tailCol = new Float32Array(COMET_SEGMENTS * 3);
+      const baseCol = new THREE.Color(cfg.tint);
+      for (let s = 0; s < COMET_SEGMENTS; s++) {
+        const fade = Math.pow(1 - s / (COMET_SEGMENTS - 1), 1.9) * 0.52;
+        tailCol[s * 3] = baseCol.r * fade;
+        tailCol[s * 3 + 1] = baseCol.g * fade;
+        tailCol[s * 3 + 2] = baseCol.b * fade;
+      }
+      tailGeo.setAttribute('position', new THREE.BufferAttribute(tailPos, 3));
+      tailGeo.setAttribute('color', new THREE.BufferAttribute(tailCol, 3));
+      const tailMat = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const line = new THREE.Line(tailGeo, tailMat);
+
+      const headGeo = new THREE.BufferGeometry();
+      headGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
+      headGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array([baseCol.r, baseCol.g, baseCol.b]), 3));
+      headGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array([7.5]), 1));
+      headGeo.setAttribute('aPhase', new THREE.BufferAttribute(new Float32Array([cfg.phase * 6]), 1));
+      const head = new THREE.Points(headGeo, cometHeadMat);
+
+      cometGroup.add(line, head);
+      comets.push({ line, head, ...cfg });
+    }
+    scene.add(cometGroup);
 
     // Style-specific ambient geometry
     const ambientProps: Record<string, THREE.Object3D> = {};
@@ -917,7 +1152,11 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       lastRenderTime = now;
       frame++;
       const st = stateRef.current;
-      starNodeMaterial.uniforms.uTime.value = now * 0.001;
+      const sec = now * 0.001;
+      starNodeMaterial.uniforms.uTime.value = sec;
+      bgStars.mat.uniforms.uTime.value = sec;
+      fgStars.mat.uniforms.uTime.value = sec;
+      cometHeadMat.uniforms.uTime.value = sec;
 
       controls.autoRotate = st.autoRotate || st.tourActive;
       controls.autoRotateSpeed = st.tourActive ? 1.4 : st.style === 'galaxy' ? 0.5 : 0.28;
@@ -935,7 +1174,36 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         }
       }
 
-      stars.rotation.y += 0.00018;
+      bgStars.points.rotation.y += 0.00014;
+      fgStars.points.rotation.y -= 0.00022;
+      nebulaClouds.rotation.y += 0.00007;
+
+      // Update distant drifting comets
+      for (let c = 0; c < comets.length; c++) {
+        const cm = comets[c];
+        const t = (sec * cm.speed + cm.phase) % 1.0;
+        const dist = t * cm.span;
+        const hx = cm.origin.x + cm.dir.x * dist;
+        const hy = cm.origin.y + cm.dir.y * dist;
+        const hz = cm.origin.z + cm.dir.z * dist;
+
+        const hPos = cm.head.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const hArr = hPos.array as Float32Array;
+        hArr[0] = hx;
+        hArr[1] = hy;
+        hArr[2] = hz;
+        hPos.needsUpdate = true;
+
+        const tPos = cm.line.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const tArr = tPos.array as Float32Array;
+        for (let s = 0; s < COMET_SEGMENTS; s++) {
+          const back = (s / (COMET_SEGMENTS - 1)) * cm.tailLen;
+          tArr[s * 3] = hx - cm.dir.x * back;
+          tArr[s * 3 + 1] = hy - cm.dir.y * back;
+          tArr[s * 3 + 2] = hz - cm.dir.z * back;
+        }
+        tPos.needsUpdate = true;
+      }
 
       const curNodes = st.nodes;
       const pulseActive = now < st.pulseUntil;
@@ -1194,6 +1462,18 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       renderer.domElement.removeEventListener('click', onClick);
       renderer.domElement.removeEventListener('dblclick', onDblClick);
       controls.dispose();
+      bgStars.geo.dispose();
+      bgStars.mat.dispose();
+      fgStars.geo.dispose();
+      fgStars.mat.dispose();
+      nebGeo.dispose();
+      nebMat.dispose();
+      cometHeadMat.dispose();
+      comets.forEach((cm) => {
+        cm.line.geometry.dispose();
+        (cm.line.material as THREE.Material).dispose();
+        cm.head.geometry.dispose();
+      });
       starNodeMaterial.dispose();
       pulseOrbMaterial.dispose();
       renderer.dispose();
