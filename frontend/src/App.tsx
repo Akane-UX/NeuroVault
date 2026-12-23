@@ -4,6 +4,7 @@ import {
   Columns2,
   Copy,
   FolderKanban,
+  LayoutDashboard,
   Orbit,
   PanelLeft,
   Search,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from './api';
 import { AnalyticsPanel } from './components/AnalyticsPanel';
+import { CanvasEditor } from './components/CanvasEditor';
 import { FileSidebar } from './components/FileSidebar';
 import { FishTerminal } from './components/FishTerminal';
 import { InspectorDrawer } from './components/InspectorDrawer';
@@ -56,6 +58,7 @@ export function App() {
   const [editorPath, setEditorPath] = useState<string | null>(null);
   const [editorInitialContent, setEditorInitialContent] = useState('');
   const [editorVersion, setEditorVersion] = useState(0);
+  const [activeCanvasPath, setActiveCanvasPath] = useState<string | null>(null);
   const [lastInspector, setLastInspector] = useState<{ node: MemoryNode | null; edge: MemoryEdge | null }>({
     node: null,
     edge: null,
@@ -167,7 +170,10 @@ export function App() {
       }
     };
     const onWheel = (e: WheelEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !(e.target instanceof HTMLCanvasElement)) {
+      const target = e.target as HTMLElement | null;
+      const inZoomableCanvas =
+        target instanceof HTMLCanvasElement || Boolean(target?.closest?.('[data-canvas-viewport]'));
+      if ((e.ctrlKey || e.metaKey) && !inZoomableCanvas) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -226,6 +232,13 @@ export function App() {
   }, [selectedNode, selectedEdge]);
 
   const openNoteInEditor = useCallback(async (node: MemoryNode) => {
+    if (node.isCanvas || node.path.endsWith('.canvas')) {
+      setActiveCanvasPath(node.path);
+      setSelectedNodeId(node.id);
+      setSelectedEdge(null);
+      setViewMode('canvas');
+      return;
+    }
     try {
       const res = await api.getNote(node.path);
       setEditorPath(res.path);
@@ -238,6 +251,33 @@ export function App() {
       showToast('Could not open note');
     }
   }, []);
+
+  const openNoteByPath = useCallback(
+    (relPath: string) => {
+      if (!graph) return;
+      const clean = relPath.replace(/^\/+/, '');
+      if (clean.endsWith('.canvas')) {
+        setActiveCanvasPath(clean);
+        setViewMode('canvas');
+        return;
+      }
+      const match =
+        graph.nodes.find((n) => n.path === clean) ||
+        graph.nodes.find((n) => n.path.endsWith('/' + clean)) ||
+        graph.nodes.find((n) => n.id === clean.replace(/\.md$/, ''));
+      if (match) {
+        openNoteInEditor(match);
+      } else {
+        showToast(`File not found in vault: ${relPath}`);
+      }
+    },
+    [graph, openNoteInEditor]
+  );
+
+  const canvasNodes = useMemo(
+    () => (graph ? graph.nodes.filter((n) => n.isCanvas || n.path.endsWith('.canvas')) : []),
+    [graph]
+  );
 
   const handleSelectNode = useCallback((nodeId: string | null) => {
     setSelectedNodeId(nodeId);
@@ -357,6 +397,7 @@ export function App() {
         <nav className="flex items-center gap-0.5 bg-white/[0.04] p-0.5 rounded-lg border border-white/[0.08]">
           <NavBtn active={viewMode === 'universe'} onClick={() => setViewMode('universe')} icon={<Orbit className="size-3.5" />} label="3D Universe" />
           <NavBtn active={viewMode === 'split'} onClick={() => setViewMode('split')} icon={<Columns2 className="size-3.5" />} label="Split Editor" />
+          <NavBtn active={viewMode === 'canvas'} onClick={() => setViewMode('canvas')} icon={<LayoutDashboard className="size-3.5" />} label="Canvas" />
           <NavBtn active={viewMode === 'projects'} onClick={() => setViewMode('projects')} icon={<FolderKanban className="size-3.5" />} label="Projects" />
           <NavBtn active={viewMode === 'analytics'} onClick={() => setViewMode('analytics')} icon={<Activity className="size-3.5" />} label="Analytics" />
         </nav>
@@ -438,6 +479,20 @@ export function App() {
             </div>
           )}
 
+          {viewMode === 'canvas' && (
+            <div className={`w-full h-full transition-[padding] duration-200 ${sidebarOpen ? 'pl-64' : 'pl-0'}`}>
+              <CanvasEditor
+                canvasNodes={canvasNodes}
+                allNodes={graph.nodes}
+                activeCanvasPath={activeCanvasPath}
+                onSelectCanvasPath={setActiveCanvasPath}
+                onSaveCanvas={handleSaveEditorNote}
+                onOpenNoteByPath={openNoteByPath}
+                onNavigateWikilink={handleNavigateWikilink}
+              />
+            </div>
+          )}
+
           {viewMode === 'projects' && (
             <div className={`w-full h-full transition-[padding] duration-200 ${sidebarOpen ? 'pl-64' : 'pl-0'}`}>
               <ProjectHub
@@ -508,6 +563,12 @@ export function App() {
             onTypeFilterChange={setActiveTypeFilter}
             onProjectFilterChange={setActiveProjectFilter}
             onSelectNode={(id) => {
+              const found = graph.nodes.find((n) => n.id === id);
+              if (found && (found.isCanvas || found.path.endsWith('.canvas')) && viewMode === 'canvas') {
+                setActiveCanvasPath(found.path);
+                setSelectedNodeId(id);
+                return;
+              }
               handleSelectNode(id);
               setFocusRequest({ nodeId: id, nonce: Date.now() });
             }}
