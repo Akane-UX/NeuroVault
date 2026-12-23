@@ -55,6 +55,10 @@ export function App() {
   const [editorPath, setEditorPath] = useState<string | null>(null);
   const [editorInitialContent, setEditorInitialContent] = useState('');
   const [editorVersion, setEditorVersion] = useState(0);
+  const [lastInspector, setLastInspector] = useState<{ node: MemoryNode | null; edge: MemoryEdge | null }>({
+    node: null,
+    edge: null,
+  });
 
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
@@ -194,6 +198,14 @@ export function App() {
     if (!graph || !selectedNodeId) return null;
     return graph.nodes.find((n) => n.id === selectedNodeId) || null;
   }, [graph, selectedNodeId]);
+
+  const inspectorOpen = Boolean(selectedNode || selectedEdge);
+
+  useEffect(() => {
+    if (selectedNode || selectedEdge) {
+      setLastInspector({ node: selectedNode, edge: selectedEdge });
+    }
+  }, [selectedNode, selectedEdge]);
 
   const openNoteInEditor = useCallback(async (node: MemoryNode) => {
     try {
@@ -417,37 +429,49 @@ export function App() {
 
         <main className="flex-1 flex min-w-0 min-h-0 relative overflow-hidden">
           {(viewMode === 'universe' || viewMode === 'split') && (
-            <div className={viewMode === 'split' ? 'w-1/2 h-full' : 'w-full h-full'}>
-              <Universe3D
-                nodes={filteredNodes}
-                edges={filteredEdges}
-                style={graphStyle}
-                onStyleChange={setGraphStyle}
-                selectedNodeId={selectedNodeId}
-                selectedEdgeId={selectedEdge?.id || null}
-                onSelectNode={handleSelectNode}
-                onSelectEdge={handleSelectEdge}
-                onBackgroundClick={handleClearFocusAndExitEditor}
-                focusRequest={focusRequest}
-                highlightedPath={highlightedPath}
-                pulseNodeIds={pulseNodeIds}
-                bookmarks={graph.bookmarks || []}
-                onSaveBookmarks={handleSaveBookmarks}
-              />
-            </div>
-          )}
+            <>
+              <div className="flex-1 min-w-0 h-full">
+                <Universe3D
+                  nodes={filteredNodes}
+                  edges={filteredEdges}
+                  style={graphStyle}
+                  onStyleChange={setGraphStyle}
+                  selectedNodeId={selectedNodeId}
+                  selectedEdgeId={selectedEdge?.id || null}
+                  onSelectNode={handleSelectNode}
+                  onSelectEdge={handleSelectEdge}
+                  onBackgroundClick={handleClearFocusAndExitEditor}
+                  focusRequest={focusRequest}
+                  highlightedPath={highlightedPath}
+                  pulseNodeIds={pulseNodeIds}
+                  bookmarks={graph.bookmarks || []}
+                  onSaveBookmarks={handleSaveBookmarks}
+                />
+              </div>
 
-          {viewMode === 'split' && (
-            <div className="w-1/2 h-full">
-              <MarkdownEditor
-                notePath={editorPath}
-                initialContent={editorInitialContent}
-                contentVersion={editorVersion}
-                allNodes={graph.nodes}
-                onSave={handleSaveEditorNote}
-                onNavigateWikilink={handleNavigateWikilink}
-              />
-            </div>
+              {/* Smoothly Animated Split Markdown Editor Pane */}
+              <div
+                aria-hidden={viewMode !== 'split'}
+                className={`shrink-0 h-full overflow-hidden transition-[width,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  viewMode === 'split' ? 'w-1/2 opacity-100' : 'w-0 opacity-0 pointer-events-none'
+                }`}
+              >
+                <div
+                  className={`w-full h-full min-w-[320px] transition-transform duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    viewMode === 'split' ? 'translate-x-0' : 'translate-x-4'
+                  }`}
+                >
+                  <MarkdownEditor
+                    notePath={editorPath}
+                    initialContent={editorInitialContent}
+                    contentVersion={editorVersion}
+                    allNodes={graph.nodes}
+                    onSave={handleSaveEditorNote}
+                    onNavigateWikilink={handleNavigateWikilink}
+                  />
+                </div>
+              </div>
+            </>
           )}
 
           {viewMode === 'projects' && (
@@ -498,42 +522,56 @@ export function App() {
           )}
         </main>
 
-        <InspectorDrawer
-          node={selectedNode}
-          edge={selectedEdge}
-          allNodes={graph.nodes}
-          allEdges={graph.edges}
-          onClose={() => {
-            setSelectedNodeId(null);
-            setSelectedEdge(null);
-          }}
-          onSelectNode={handleSelectNode}
-          onSelectEdge={(e) => {
-            setSelectedEdge(e);
-            setSelectedNodeId(null);
-          }}
-          onFocusNode={handleFocusNode3D}
-          onOpenEditor={openNoteInEditor}
-          onSaveNodeMeta={async (payload) => {
-            const next = await api.updateNodeMeta(payload);
-            setGraph(next);
-            showToast('Updated node description');
-          }}
-          onSaveRelation={async (payload) => {
-            const next = await api.upsertRelation(payload);
-            setGraph(next);
-            const updated = next.edges.find((e) => e.source === payload.source && e.target === payload.target);
-            if (updated && selectedEdge) setSelectedEdge(updated);
-            showToast('Saved relation description');
-          }}
-          onDeleteRelation={async (source, target) => {
-            const next = await api.deleteRelation(source, target);
-            setGraph(next);
-            setSelectedEdge(null);
-            showToast('Removed custom relation');
-          }}
-          onOpenContextPack={handleOpenContextPack}
-        />
+        {/* Smoothly Animated Right Node / Relation Inspector Drawer */}
+        <div
+          aria-hidden={!inspectorOpen}
+          className={`shrink-0 h-full overflow-hidden transition-[width,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            inspectorOpen ? 'w-84 opacity-100' : 'w-0 opacity-0 pointer-events-none'
+          }`}
+        >
+          <div
+            className={`w-84 h-full transition-transform duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              inspectorOpen ? 'translate-x-0' : 'translate-x-4'
+            }`}
+          >
+            <InspectorDrawer
+              node={selectedNode || lastInspector.node}
+              edge={selectedNode ? null : selectedEdge || lastInspector.edge}
+              allNodes={graph.nodes}
+              allEdges={graph.edges}
+              onClose={() => {
+                setSelectedNodeId(null);
+                setSelectedEdge(null);
+              }}
+              onSelectNode={handleSelectNode}
+              onSelectEdge={(e) => {
+                setSelectedEdge(e);
+                setSelectedNodeId(null);
+              }}
+              onFocusNode={handleFocusNode3D}
+              onOpenEditor={openNoteInEditor}
+              onSaveNodeMeta={async (payload) => {
+                const next = await api.updateNodeMeta(payload);
+                setGraph(next);
+                showToast('Updated node description');
+              }}
+              onSaveRelation={async (payload) => {
+                const next = await api.upsertRelation(payload);
+                setGraph(next);
+                const updated = next.edges.find((e) => e.source === payload.source && e.target === payload.target);
+                if (updated && selectedEdge) setSelectedEdge(updated);
+                showToast('Saved relation description');
+              }}
+              onDeleteRelation={async (source, target) => {
+                const next = await api.deleteRelation(source, target);
+                setGraph(next);
+                setSelectedEdge(null);
+                showToast('Removed custom relation');
+              }}
+              onOpenContextPack={handleOpenContextPack}
+            />
+          </div>
+        </div>
       </div>
 
       {/* Dockable Fish Terminal */}
