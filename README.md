@@ -1,15 +1,26 @@
 # NeuroVault
 
-Local-first 3D AI Memory and Knowledge Graph desktop app inspired by Obsidian, built with **Go + Wails v2** (`webkit2_41`), **React 19 + Three.js**, and an integrated **Fish** PTY terminal.
+Local-first 3D AI Memory and Knowledge Graph desktop app inspired by Obsidian, built with **Go + Wails v2** (`webkit2_41`), **Rust WASM**, **React 19 + Three.js**, and an integrated **Fish** PTY terminal.
+
+![NeuroVault 3D Workspace Preview](assets/preview-workspace.svg)
+
+## 14 Morphing 3D Topologies
+
+Grouped into two seamless round category pills (**Cosmic / Space Phenomena** and **Geometric & Organic**) that expand horizontally with smooth camera framing:
+
+![NeuroVault 14 3D Topologies Gallery](assets/preview-topologies.svg)
+
+- **Cosmic / Space Phenomena**: `Galaxy` (4-Arm Spiral), `Orrery` (Planetary System: MOC sun, Project planets, Log moons), `Pulsar` (Bipolar Relativistic Jets), `Cosmic Web` (Supercluster Filaments), `Supernova` (Chronological Shockwave Shells), `Binary` (Twin Gravity Wells & Roche-Lobe Bridge), and `Space` (Constellations).
+- **Geometric & Organic**: `Normal` (Rust WASM 3D Force-Directed), `Sphere` (Fibonacci Globe), `Brain` (Dual-Hemisphere Cortex), `Helix` (Chronological DNA), `Tree` (Hierarchy Pyramid), `Torus` (Magnetic Field Toroid), and `Lattice` (Quantum Crystal Matrix).
 
 ## Features
 
 - **Single Native Binary + Web Bridge**: Compiles into one Go + Wails v2 desktop binary (`~13 MB`) using system WebKitGTK 4.1 with hardware-accelerated WebGL and embedded frontend assets (`//go:embed`). Also supports headless/browser mode via `--web --port 7420`.
-- **7 Morphing 3D Graph Topologies**: Switch smoothly between `Normal` (Force-Directed 3D), `Galaxy` (4-Arm Spiral), `Sphere` (Fibonacci Globe), `Space` (Constellations), `Brain` (Dual-Hemisphere Cortex), `Helix` (Chronological DNA), and `Tree` (Hierarchy Pyramid).
-- **Digital Indicator Star Nodes & Cascading Neon Orb Pulses**: Custom GLSL shaders render nodes as luminous stars with 4-point diffraction flares and notched telemetry rings, paired with glowing round neon orbs cascading across connected branches (`Node -> Branch -> Sub-Branch`).
+- **Rust WASM Physics & Zero-Resize Overlays**: `rust/neurovault-layout-wasm` (`18 KB` `.wasm`) executes the clamped, NaN-proof 3D force-directed solver in linear memory without JS GC pauses, while `FileSidebar`, `InspectorDrawer`, and `Split Editor` slide as GPU-composited overlays with zero WebGL framebuffer reallocations.
+- **Digital Star Nodes & Cascading Neon Orb Pulses**: Custom GLSL shaders render nodes as luminous stars with 4-point diffraction flares and notched telemetry rings, paired with glowing round neon orbs cascading across connected branches (`Node -> Branch -> Sub-Branch`).
 - **3-Mode Node Labels**: Switch between `Off` (hover/selected only, default), `Core` (top hub nodes by relation count), and `Subnodes` (core plus intermediate parent subnodes, excluding leaf nodes).
 - **Semantic Node and Relation Descriptions**: Inspect and edit Node Descriptions, Relation Types (`implements`, `depends_on`, `logs_for`, `specifies`, `blocks`, `inspired_by`, `references`, `custom`), and Relation Descriptions stored in `<vault>/.neurovault/meta.json` without modifying your Obsidian Markdown.
-- **Obsidian Core & Project Management**: File Explorer, Split Markdown Editor with `[[Wikilink]]` autocomplete, Quick Switcher (`Ctrl+K`), Project Hub, Kanban Task Board synced to Markdown checkboxes, `Active_Context.md` Switcher, and Session Log Creator.
+- **Obsidian Core & Project Management**: File Explorer, isolated Split Markdown Editor with `[[Wikilink]]` autocomplete, Quick Switcher (`Ctrl+K`), Project Hub, Kanban Task Board synced to Markdown checkboxes, `Active_Context.md` Switcher, and Session Log Creator.
 - **AI Memory Power-Ups**: Time-Travel Memory Playback, 1-Click AI Context Pack Builder (Markdown/JSON), Shortest Path Finder, Orphan and Broken Link Detector, Live `fsnotify` File Watcher, Camera Bookmarks, Cinematic Tour, and Local MCP Bridge.
 - **Integrated Fish Terminal**: Dockable `xterm.js` terminal (`Ctrl+\``) backed by a real Go PTY (`creack/pty`) running `/usr/bin/fish`, with quick directory switching to the Vault or active project.
 
@@ -20,7 +31,8 @@ Local-first 3D AI Memory and Knowledge Graph desktop app inspired by Obsidian, b
 | `Ctrl+K` | Open Quick Switcher |
 | `Ctrl+\`` | Toggle Integrated Fish Terminal |
 | `Ctrl+S` | Save active Markdown note |
-| `Double-Click Node` | Fly 3D camera to node |
+| `Esc` / `Click Empty Space` | Smoothly zoom out, clear focus, and exit Split Editor |
+| `Click Node` | Smooth camera focus zoom-in and branch pulse cascade |
 | `Scroll / Pinch` | Zoom 3D memory graph (UI chrome zoom stays locked) |
 
 ## Local MCP and REST API
@@ -38,13 +50,13 @@ When running in either Desktop or `--web` mode, NeuroVault exposes localhost end
 
 ## Build and Run (Arch Linux / Wayland)
 
-Prerequisites: Go 1.24+, Node.js 20+, `webkit2gtk-4.1`, `gtk3`, `fish`.
+Prerequisites: Go 1.24+, Rust (`wasm32-unknown-unknown` target), Node.js 20+, `webkit2gtk-4.1`, `gtk3`, `fish`.
 
 ```bash
 # Install frontend dependencies
 cd frontend && npm install && cd ..
 
-# Build frontend and Wails v2 production binary
+# Build Rust WASM layout engine, frontend, and Wails v2 production binary
 make build
 
 # Run native Desktop App (auto-loads ~/Documents/Obsidian Vault/AI_Memory)
@@ -56,8 +68,9 @@ make build
 # Open a custom Markdown vault
 ./neurovault --vault "/path/to/vault"
 
-# Run Go tests
+# Run Go & Rust tests
 make test
+cd rust/neurovault-layout-wasm && cargo test
 
 # Install binary, icons, and desktop entry
 make install
@@ -67,12 +80,14 @@ make install
 
 ```text
 NeuroVault/
-├── assets/               # Digital SVG/PNG app icon and .desktop launcher
-├── cmd/neurovault/       # Main entrypoint (Wails v2 desktop + --web server)
-├── frontend/             # React 19 + TypeScript + Tailwind v4 + Three.js + xterm.js
+├── assets/                   # Monochrome digital SVG/PNG icon, .desktop, & README visual previews
+├── cmd/neurovault/           # Main entrypoint (Wails v2 desktop + --web server)
+├── frontend/                 # React 19 + TypeScript + Tailwind v4 + Three.js + xterm.js
+├── rust/
+│   └── neurovault-layout-wasm/  # Zero-dependency Rust WASM 3D force-layout solver
 └── internal/
-    ├── server/           # REST API, WebSocket events, and Local MCP bridge
-    ├── terminal/         # Go PTY Fish shell WebSocket handler
-    ├── vault/            # Markdown/Wikilink/Canvas parser, emoji sanitizer, analytics
-    └── webview/          # Wails v2 desktop window shell
+    ├── server/               # REST API, WebSocket events, and Local MCP bridge
+    ├── terminal/             # Go PTY Fish shell WebSocket handler
+    ├── vault/                # Markdown/Wikilink/Canvas parser, emoji sanitizer, analytics
+    └── webview/              # Wails v2 desktop window shell
 ```
