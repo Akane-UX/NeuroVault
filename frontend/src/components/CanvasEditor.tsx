@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Copy,
   ExternalLink,
   FileText,
   FolderPlus,
   Grid,
+  LayoutDashboard,
   Link2,
   Maximize2,
   Plus,
   Save,
+  Search,
   SquareDashed,
   Trash2,
   Type,
@@ -59,7 +62,7 @@ interface CanvasEditorProps {
   canvasNodes: MemoryNode[];
   allNodes: MemoryNode[];
   activeCanvasPath: string | null;
-  onSelectCanvasPath: (path: string) => void;
+  onSelectCanvasPath: (path: string | null) => void;
   onSaveCanvas: (path: string, jsonContent: string) => Promise<void>;
   onOpenNoteByPath: (relPath: string) => void;
   onNavigateWikilink: (target: string) => void;
@@ -509,6 +512,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   const [editingEdgeLabelId, setEditingEdgeLabelId] = useState<string | null>(null);
 
   const [snapToGrid, setSnapToGrid] = useState(true);
+  const [listSearch, setListSearch] = useState('');
   const [newCanvasModal, setNewCanvasModal] = useState(false);
   const [newCanvasName, setNewCanvasName] = useState('');
   const [filePickerModal, setFilePickerModal] = useState(false);
@@ -578,11 +582,18 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     | null
   >(null);
 
-  useEffect(() => {
-    if (!activeCanvasPath && canvasNodes.length > 0) {
-      onSelectCanvasPath(canvasNodes[0].path);
-    }
-  }, [activeCanvasPath, canvasNodes, onSelectCanvasPath]);
+  const filteredCanvasList = useMemo(() => {
+    const q = listSearch.trim().toLowerCase();
+    return [...canvasNodes]
+      .filter(
+        (n) =>
+          !q ||
+          n.title.toLowerCase().includes(q) ||
+          n.path.toLowerCase().includes(q) ||
+          (n.project || '').toLowerCase().includes(q)
+      )
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  }, [canvasNodes, listSearch]);
 
   const fitToView = useCallback(
     (nodesToFit: CanvasNode[]) => {
@@ -1070,16 +1081,162 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     return [...groups, ...others];
   }, [doc.nodes]);
 
+  const newCanvasModalEl = newCanvasModal ? (
+    <div
+      onClick={() => setNewCanvasModal(false)}
+      className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm rounded-xl bg-[#11141b] border border-white/15 p-4 space-y-3 shadow-2xl"
+      >
+        <div className="text-sm font-semibold text-zinc-100">Create New Canvas</div>
+        <input
+          autoFocus
+          value={newCanvasName}
+          onChange={(e) => setNewCanvasName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleCreateNewCanvas()}
+          placeholder="e.g. Architecture_Map or Canvas/Ideas"
+          className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-white/15 text-xs text-zinc-100 focus:outline-none"
+        />
+        <div className="flex justify-end gap-2">
+          <button
+            onClick={() => setNewCanvasModal(false)}
+            className="px-3 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-zinc-100 cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleCreateNewCanvas}
+            className="px-3.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs cursor-pointer"
+          >
+            Create
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  // Canvas Hub / List View (shown on fresh app launch or when clicking Back)
+  if (!activeCanvasPath) {
+    return (
+      <div className="h-full w-full flex flex-col bg-[#08090d] text-zinc-100 overflow-hidden">
+        <div className="px-6 py-4 border-b border-white/[0.08] bg-[#0e1016] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <LayoutDashboard className="size-4 text-zinc-300" />
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-100">Canvas Workspace</h2>
+              <p className="text-[11px] text-zinc-400">
+                {canvasNodes.length} JSON Canvas {canvasNodes.length === 1 ? 'file' : 'files'} in vault
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="size-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                value={listSearch}
+                onChange={(e) => setListSearch(e.target.value)}
+                placeholder="Filter canvases..."
+                className="pl-8 pr-3 py-1.5 w-52 rounded-lg bg-[#151821] border border-white/[0.09] text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-white/25"
+              />
+            </div>
+
+            <button
+              onClick={() => setNewCanvasModal(true)}
+              className="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <Plus className="size-3.5" />
+              <span>New Canvas</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-6">
+          {filteredCanvasList.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center gap-3 text-zinc-400">
+              <LayoutDashboard className="size-8 text-zinc-600" />
+              <p className="text-sm">
+                {canvasNodes.length === 0
+                  ? 'No .canvas files found in this vault yet.'
+                  : 'No canvases match your search.'}
+              </p>
+              {canvasNodes.length === 0 && (
+                <button
+                  onClick={() => setNewCanvasModal(true)}
+                  className="px-3.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="size-3.5" />
+                  <span>Create First Canvas</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+              {filteredCanvasList.map((cn) => {
+                const updatedDate = cn.updatedAt ? cn.updatedAt.slice(0, 10) : '';
+                const folder = cn.path.includes('/') ? cn.path.slice(0, cn.path.lastIndexOf('/')) : 'Root';
+                return (
+                  <button
+                    key={cn.path}
+                    onClick={() => onSelectCanvasPath(cn.path)}
+                    className="group text-left rounded-xl bg-[#10131a] hover:bg-[#151923] border border-white/[0.08] hover:border-white/20 p-4 flex flex-col justify-between gap-3 transition cursor-pointer"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-xs font-semibold text-zinc-100 group-hover:text-white truncate">
+                          {cn.title.replace(/\.canvas$/i, '')}
+                        </span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-400 shrink-0">
+                          .canvas
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-mono text-zinc-500 truncate">{cn.path}</div>
+                      {cn.description && (
+                        <p className="text-[11px] text-zinc-400 line-clamp-2 leading-relaxed pt-0.5">
+                          {cn.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-[10px] font-mono text-zinc-500">
+                      <span className="truncate max-w-[60%]">{folder}</span>
+                      <span className="tabular-nums shrink-0">
+                        {cn.inDegree + cn.outDegree} links{updatedDate ? ` · ${updatedDate}` : ''}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {newCanvasModalEl}
+      </div>
+    );
+  }
+
   return (
     <div className="h-full w-full flex flex-col bg-[#08090d] text-zinc-100 select-none overflow-hidden">
       {/* Top Canvas Toolbar */}
       <div className="h-11 shrink-0 px-3 border-b border-white/[0.08] bg-[#0e1016] flex items-center justify-between gap-2 z-20">
         <div className="flex items-center gap-2 min-w-0">
+          <button
+            onClick={() => onSelectCanvasPath(null)}
+            className="px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-zinc-200 hover:text-white flex items-center gap-1 cursor-pointer shrink-0"
+            title="Back to Canvas List"
+          >
+            <ArrowLeft className="size-3.5" />
+            <span className="hidden sm:inline">Canvases</span>
+          </button>
+
           <select
             aria-label="Select canvas file"
             value={activeCanvasPath || ''}
             onChange={(e) => onSelectCanvasPath(e.target.value)}
-            className="bg-[#151821] border border-white/[0.1] rounded-lg px-2.5 py-1 text-xs font-mono text-zinc-100 max-w-[260px] truncate focus:outline-none focus:border-white/25"
+            className="bg-[#151821] border border-white/[0.1] rounded-lg px-2.5 py-1 text-xs font-mono text-zinc-100 max-w-[230px] truncate focus:outline-none focus:border-white/25"
           >
             {canvasNodes.length === 0 && <option value="">No .canvas files</option>}
             {canvasNodes.map((cn) => (
@@ -1379,41 +1536,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       </div>
 
       {/* Create New Canvas Modal */}
-      {newCanvasModal && (
-        <div
-          onClick={() => setNewCanvasModal(false)}
-          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-xl bg-[#11141b] border border-white/15 p-4 space-y-3 shadow-2xl"
-          >
-            <div className="text-sm font-semibold text-zinc-100">Create New Canvas</div>
-            <input
-              autoFocus
-              value={newCanvasName}
-              onChange={(e) => setNewCanvasName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleCreateNewCanvas()}
-              placeholder="e.g. Architecture_Map or Canvas/Ideas"
-              className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-white/15 text-xs text-zinc-100 focus:outline-none"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setNewCanvasModal(false)}
-                className="px-3 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-zinc-100 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleCreateNewCanvas}
-                className="px-3.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs cursor-pointer"
-              >
-                Create
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {newCanvasModalEl}
 
       {/* Pick Vault File Modal */}
       {filePickerModal && (
