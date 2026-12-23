@@ -393,10 +393,12 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     currentPos: Map<string, THREE.Vector3>;
     targetPos: Map<string, THREE.Vector3>;
     flyTarget: { cam: THREE.Vector3; look: THREE.Vector3 } | null;
+    preFocusCam: { cam: THREE.Vector3; look: THREE.Vector3 } | null;
     ambientProps: Record<string, THREE.Object3D>;
     ensureMeshCapacity: (nodeCount: number, edgeCount: number) => void;
     zoomBy: (factor: number) => void;
     prevStyle: GraphStyle;
+    prevSelectedNodeId: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -419,6 +421,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
 
     if (inst.prevStyle !== style) {
       inst.prevStyle = style;
+      inst.preFocusCam = null;
       const preset = STYLE_OPTIONS.find((s) => s.id === style);
       if (preset) {
         inst.flyTarget = {
@@ -430,14 +433,64 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     inst.ensureMeshCapacity(visibleNodes.length, visibleEdges.length);
   }, [style, visibleNodes, visibleEdges]);
 
+  // Smoothly zoom-in to selected node and smoothly zoom-out back to overview when cleared
+  useEffect(() => {
+    const inst = threeRef.current;
+    if (!inst) return;
+    const prevId = inst.prevSelectedNodeId;
+    inst.prevSelectedNodeId = selectedNodeId;
+    if (prevId === selectedNodeId) return;
+
+    if (selectedNodeId) {
+      if (!prevId && !inst.preFocusCam) {
+        inst.preFocusCam = {
+          cam: inst.camera.position.clone(),
+          look: inst.controls.target.clone(),
+        };
+      }
+      const pos = inst.currentPos.get(selectedNodeId) || inst.targetPos.get(selectedNodeId);
+      if (!pos || !Number.isFinite(pos.x)) return;
+
+      // Approach along current camera viewing vector for calm, non-disorienting zoom-in
+      const approach = inst.camera.position.clone().sub(pos);
+      if (approach.lengthSq() < 1) {
+        approach.set(16, 10, 24);
+      } else {
+        approach.normalize().multiplyScalar(28);
+        approach.y += 5;
+      }
+      inst.flyTarget = {
+        cam: pos.clone().add(approach),
+        look: pos.clone(),
+      };
+    } else if (prevId) {
+      const preset = STYLE_OPTIONS.find((s) => s.id === style) || STYLE_OPTIONS[0];
+      const restore = inst.preFocusCam || {
+        cam: new THREE.Vector3(...preset.camPos),
+        look: new THREE.Vector3(0, 0, 0),
+      };
+      inst.preFocusCam = null;
+      inst.flyTarget = {
+        cam: restore.cam.clone(),
+        look: restore.look.clone(),
+      };
+    }
+  }, [selectedNodeId, style]);
+
   useEffect(() => {
     if (!focusRequest || !threeRef.current) return;
-    const pos =
-      threeRef.current.targetPos.get(focusRequest.nodeId) ||
-      threeRef.current.currentPos.get(focusRequest.nodeId);
+    const inst = threeRef.current;
+    const pos = inst.currentPos.get(focusRequest.nodeId) || inst.targetPos.get(focusRequest.nodeId);
     if (!pos || !Number.isFinite(pos.x)) return;
-    threeRef.current.flyTarget = {
-      cam: pos.clone().add(new THREE.Vector3(18, 12, 28)),
+    const approach = inst.camera.position.clone().sub(pos);
+    if (approach.lengthSq() < 1) {
+      approach.set(16, 10, 24);
+    } else {
+      approach.normalize().multiplyScalar(28);
+      approach.y += 5;
+    }
+    inst.flyTarget = {
+      cam: pos.clone().add(approach),
       look: pos.clone(),
     };
   }, [focusRequest]);
@@ -684,10 +737,12 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       currentPos,
       targetPos,
       flyTarget: null,
+      preFocusCam: null,
       ambientProps,
       ensureMeshCapacity,
       zoomBy,
       prevStyle: stateRef.current.style,
+      prevSelectedNodeId: stateRef.current.selectedNodeId,
     };
 
     const initTargets = computeLayoutPositions(
@@ -859,12 +914,14 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       controls.autoRotateSpeed = st.tourActive ? 1.4 : st.style === 'galaxy' ? 0.5 : 0.28;
 
       if (threeRef.current?.flyTarget) {
-        camera.position.lerp(threeRef.current.flyTarget.cam, 0.08);
-        controls.target.lerp(threeRef.current.flyTarget.look, 0.09);
+        camera.position.lerp(threeRef.current.flyTarget.cam, 0.085);
+        controls.target.lerp(threeRef.current.flyTarget.look, 0.095);
         if (
-          camera.position.distanceTo(threeRef.current.flyTarget.cam) < 0.5 &&
-          controls.target.distanceTo(threeRef.current.flyTarget.look) < 0.5
+          camera.position.distanceTo(threeRef.current.flyTarget.cam) < 0.35 &&
+          controls.target.distanceTo(threeRef.current.flyTarget.look) < 0.35
         ) {
+          camera.position.copy(threeRef.current.flyTarget.cam);
+          controls.target.copy(threeRef.current.flyTarget.look);
           threeRef.current.flyTarget = null;
         }
       }
