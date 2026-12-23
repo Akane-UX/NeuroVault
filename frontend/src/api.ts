@@ -14,7 +14,7 @@ async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   getHealth: () =>
-    jsonFetch<{ ok: boolean; app: string; shell: string; vault: string; wsBase: string }>('/api/health'),
+    jsonFetch<{ ok: boolean; app: string; shell: string; shellName?: string; vault: string; wsBase: string }>('/api/health'),
 
   getGraph: () => jsonFetch<GraphData>('/api/graph'),
 

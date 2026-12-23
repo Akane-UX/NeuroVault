@@ -164,9 +164,9 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                     {p.directory && (
                       <button
                         onClick={() => onOpenTerminalInDir(p.directory)}
-                        aria-label={`Open Fish terminal in ${p.directory}`}
-                        className="p-1.5 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 text-cyan-300 cursor-pointer"
-                        title={`Open Fish Terminal in ${p.directory}`}
+                        aria-label={`Open terminal in ${p.directory}`}
+                        className="p-1.5 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 text-zinc-200 cursor-pointer"
+                        title={`Open Terminal in ${p.directory}`}
                       >
                         <Terminal className="size-3.5" />
                       </button>

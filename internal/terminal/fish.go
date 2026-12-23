@@ -1,10 +1,14 @@
 package terminal
 
 import (
+	"bufio"
 	"encoding/json"
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
+	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/creack/pty"
@@ -26,19 +30,56 @@ type controlMessage struct {
 	Data string `json:"data"`
 }
 
-func ResolveFishShell() string {
-	for _, p := range []string{"/usr/bin/fish", "/usr/local/bin/fish"} {
-		if _, err := os.Stat(p); err == nil {
+// ResolveUserShell detects the user's default system login shell ($SHELL -> /etc/passwd -> fallbacks).
+func ResolveUserShell() string {
+	if sh := strings.TrimSpace(os.Getenv("SHELL")); sh != "" {
+		if st, err := os.Stat(sh); err == nil && !st.IsDir() {
+			return sh
+		}
+	}
+	if sh := passwdLoginShell(); sh != "" {
+		if st, err := os.Stat(sh); err == nil && !st.IsDir() {
+			return sh
+		}
+	}
+	for _, candidate := range []string{"fish", "zsh", "bash", "sh"} {
+		if p, err := exec.LookPath(candidate); err == nil {
 			return p
 		}
 	}
-	if p, err := exec.LookPath("fish"); err == nil {
-		return p
+	return "/bin/sh"
+}
+
+func ResolveShellName() string {
+	base := filepath.Base(ResolveUserShell())
+	if base == "" || base == "." || base == "/" {
+		return "shell"
 	}
-	if sh := os.Getenv("SHELL"); sh != "" {
-		return sh
+	return base
+}
+
+func passwdLoginShell() string {
+	u, err := user.Current()
+	if err != nil {
+		return ""
 	}
-	return "/bin/bash"
+	f, err := os.Open("/etc/passwd")
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	prefix := u.Username + ":"
+	for sc.Scan() {
+		line := sc.Text()
+		if strings.HasPrefix(line, prefix) {
+			parts := strings.Split(line, ":")
+			if len(parts) >= 7 {
+				return strings.TrimSpace(parts[6])
+			}
+		}
+	}
+	return ""
 }
 
 func HandleWebSocket(defaultCwd func() string) http.HandlerFunc {
@@ -57,8 +98,14 @@ func HandleWebSocket(defaultCwd func() string) http.HandlerFunc {
 			cwd, _ = os.UserHomeDir()
 		}
 
-		shell := ResolveFishShell()
-		cmd := exec.Command(shell, "-i")
+		shell := ResolveUserShell()
+		shellBase := filepath.Base(shell)
+		var cmd *exec.Cmd
+		if shellBase == "sh" {
+			cmd = exec.Command(shell)
+		} else {
+			cmd = exec.Command(shell, "-i")
+		}
 		cmd.Dir = cwd
 		cmd.Env = append(os.Environ(),
 			"TERM=xterm-256color",
@@ -68,7 +115,7 @@ func HandleWebSocket(defaultCwd func() string) http.HandlerFunc {
 
 		ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 24, Cols: 100})
 		if err != nil {
-			_ = conn.WriteMessage(websocket.TextMessage, []byte("Failed to start fish PTY: "+err.Error()+"\r\n"))
+			_ = conn.WriteMessage(websocket.TextMessage, []byte("Failed to start shell PTY ("+shell+"): "+err.Error()+"\r\n"))
 			return
 		}
 		defer func() {

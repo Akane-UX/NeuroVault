@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=NeuroVault
-Comment=3D AI Memory and Knowledge Graph (Go + Wails v2 + Fish)
+Comment=3D AI Memory and Knowledge Graph (Go + Wails v2 + Rust WASM)
 Exec=neurovault
 Icon=neurovault
 Terminal=false

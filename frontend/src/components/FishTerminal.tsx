@@ -9,6 +9,7 @@ interface FishTerminalProps {
   cwd: string;
   vaultPath: string;
   wsBase: string;
+  shellName?: string;
   onClose: () => void;
   onChangeCwd: (dir: string) => void;
 }
@@ -18,6 +19,7 @@ export const FishTerminal: React.FC<FishTerminalProps> = ({
   cwd,
   vaultPath,
   wsBase,
+  shellName = 'Terminal',
   onClose,
   onChangeCwd,
 }) => {
@@ -79,7 +81,7 @@ export const FishTerminal: React.FC<FishTerminalProps> = ({
     };
     ws.onclose = () => {
       setConnected(false);
-      term.writeln('\r\n\x1b[33m[fish session closed, click Restart to reconnect]\x1b[0m');
+      term.writeln(`\r\n\x1b[33m[${shellName.toLowerCase()} session closed, click Restart to reconnect]\x1b[0m`);
     };
 
     const disp = term.onData((data) => {
@@ -129,10 +131,10 @@ export const FishTerminal: React.FC<FishTerminalProps> = ({
 
       <div className="px-3 py-1.5 bg-[#090c12] border-b border-zinc-800 flex items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 min-w-0">
-          <TermIcon className="size-3.5 text-cyan-400 shrink-0" />
-          <span className="font-semibold text-zinc-200">Fish Terminal</span>
+          <TermIcon className="size-3.5 text-zinc-300 shrink-0" />
+          <span className="font-semibold text-zinc-200">{shellName} Terminal</span>
           <span
-            className={`size-2 rounded-full ${connected ? 'bg-cyan-400' : 'bg-rose-400'}`}
+            className={`size-2 rounded-full ${connected ? 'bg-zinc-200' : 'bg-rose-400'}`}
             title={connected ? 'PTY Connected' : 'Disconnected'}
           />
           <span className="text-[11px] font-mono text-zinc-500 truncate">{cwd || vaultPath}</span>
@@ -150,9 +152,9 @@ export const FishTerminal: React.FC<FishTerminalProps> = ({
           )}
           <button
             onClick={() => setSessionNonce((n) => n + 1)}
-            aria-label="Restart Fish shell"
+            aria-label="Restart shell"
             className="p-1 rounded-md hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 cursor-pointer"
-            title="Restart Fish Shell"
+            title={`Restart ${shellName} Shell`}
           >
             <RotateCw className="size-3.5" />
           </button>

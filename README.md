@@ -1,6 +1,6 @@
 # NeuroVault
 
-Local-first 3D AI Memory and Knowledge Graph desktop app inspired by Obsidian, built with **Go + Wails v2** (`webkit2_41`), **Rust WASM**, **React 19 + Three.js**, and an integrated **Fish** PTY terminal.
+Local-first 3D AI Memory and Knowledge Graph desktop app inspired by Obsidian, built with **Go + Wails v2** (`webkit2_41`), **Rust WASM**, **React 19 + Three.js**, and an integrated **system shell** PTY terminal.
 
 ![NeuroVault 3D Workspace Preview](assets/preview-workspace.svg)
 
@@ -22,14 +22,14 @@ Grouped into two seamless round category pills (**Cosmic / Space Phenomena** and
 - **Semantic Node and Relation Descriptions**: Inspect and edit Node Descriptions, Relation Types (`implements`, `depends_on`, `logs_for`, `specifies`, `blocks`, `inspired_by`, `references`, `custom`), and Relation Descriptions stored in `<vault>/.neurovault/meta.json` without modifying your Obsidian Markdown.
 - **Obsidian Core & Project Management**: File Explorer, isolated Split Markdown Editor with `[[Wikilink]]` autocomplete, Quick Switcher (`Ctrl+K`), Project Hub, Kanban Task Board synced to Markdown checkboxes, `Active_Context.md` Switcher, and Session Log Creator.
 - **AI Memory Power-Ups**: Time-Travel Memory Playback, 1-Click AI Context Pack Builder (Markdown/JSON), Shortest Path Finder, Orphan and Broken Link Detector, Live `fsnotify` File Watcher, Camera Bookmarks, Cinematic Tour, and Local MCP Bridge.
-- **Integrated Fish Terminal**: Dockable `xterm.js` terminal (`Ctrl+\``) backed by a real Go PTY (`creack/pty`) running `/usr/bin/fish`, with quick directory switching to the Vault or active project.
+- **Integrated System Shell Terminal**: Dockable `xterm.js` terminal (`Ctrl+\``) backed by a real Go PTY (`creack/pty`) that automatically detects and launches the user's default system shell (`$SHELL` / `/etc/passwd`: `fish`, `zsh`, `bash`, or `sh`), with quick directory switching to the Vault or active project.
 
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
 | :--- | :--- |
 | `Ctrl+K` | Open Quick Switcher |
-| `Ctrl+\`` | Toggle Integrated Fish Terminal |
+| `Ctrl+\`` | Toggle Integrated System Terminal |
 | `Ctrl+S` | Save active Markdown note |
 | `Esc` / `Click Empty Space` | Smoothly zoom out, clear focus, and exit Split Editor |
 | `Click Node` | Smooth camera focus zoom-in and branch pulse cascade |
@@ -41,7 +41,7 @@ When running in either Desktop or `--web` mode, NeuroVault exposes localhost end
 
 | Method | Endpoint | Purpose |
 | :--- | :--- | :--- |
-| `GET` | `/api/health` | Health check, active vault path, Fish shell path, and `wsBase` |
+| `GET` | `/api/health` | Health check, active vault path, detected system shell path/name, and `wsBase` |
 | `GET` | `/api/graph` | Full parsed nodes, semantic edges, projects, tasks, and analytics |
 | `GET` | `/api/context-pack?node=<id>&depth=1&format=markdown` | Build 1-hop or 2-hop AI Context Pack |
 | `GET` | `/api/analytics/path?from=<id>&to=<id>` | Undirected BFS shortest path |
@@ -50,7 +50,7 @@ When running in either Desktop or `--web` mode, NeuroVault exposes localhost end
 
 ## Build and Run (Arch Linux / Wayland)
 
-Prerequisites: Go 1.24+, Rust (`wasm32-unknown-unknown` target), Node.js 20+, `webkit2gtk-4.1`, `gtk3`, `fish`.
+Prerequisites: Go 1.24+, Rust (`wasm32-unknown-unknown` target), Node.js 20+, `webkit2gtk-4.1`, `gtk3`.
 
 ```bash
 # Install frontend dependencies
@@ -87,7 +87,7 @@ NeuroVault/
 │   └── neurovault-layout-wasm/  # Zero-dependency Rust WASM 3D force-layout solver
 └── internal/
     ├── server/               # REST API, WebSocket events, and Local MCP bridge
-    ├── terminal/             # Go PTY Fish shell WebSocket handler
+    ├── terminal/             # Go PTY system shell WebSocket handler
     ├── vault/                # Markdown/Wikilink/Canvas parser, emoji sanitizer, analytics
     └── webview/              # Wails v2 desktop window shell
 ```

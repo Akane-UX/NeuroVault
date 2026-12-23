@@ -53,11 +53,12 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"ok":     true,
-			"app":    "NeuroVault",
-			"shell":  terminal.ResolveFishShell(),
-			"vault":  s.vault.VaultPath(),
-			"wsBase": s.wsBase,
+			"ok":        true,
+			"app":       "NeuroVault",
+			"shell":     terminal.ResolveUserShell(),
+			"shellName": terminal.ResolveShellName(),
+			"vault":     s.vault.VaultPath(),
+			"wsBase":    s.wsBase,
 		})
 	})
 
@@ -274,7 +275,7 @@ func (s *Server) registerRoutes() {
 
 	s.mux.HandleFunc("/api/mcp/call", s.handleMCPCall)
 
-	// WebSockets: Live Vault Events + Fish PTY Terminal
+	// WebSockets: Live Vault Events + System Shell PTY Terminal
 	s.mux.HandleFunc("/ws/events", func(w http.ResponseWriter, r *http.Request) {
 		conn, err := evtUpgrader.Upgrade(w, r, nil)
 		if err != nil {

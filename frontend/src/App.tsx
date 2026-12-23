@@ -32,6 +32,7 @@ import {
 export function App() {
   const [graph, setGraph] = useState<GraphData | null>(null);
   const [wsBase, setWsBase] = useState<string>('');
+  const [shellName, setShellName] = useState<string>('Terminal');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,6 +89,9 @@ export function App() {
       .getHealth()
       .then((h) => {
         if (h.wsBase) setWsBase(h.wsBase);
+        if (h.shellName) {
+          setShellName(h.shellName.charAt(0).toUpperCase() + h.shellName.slice(1));
+        }
       })
       .catch(() => {});
     refreshGraph();
@@ -364,10 +368,10 @@ export function App() {
                 ? 'bg-white/[0.12] border-white/20 text-zinc-100'
                 : 'bg-white/[0.05] hover:bg-white/[0.09] border-white/[0.08] text-zinc-300'
             }`}
-            title="Toggle Fish Terminal (Ctrl+`)"
+            title={`Toggle Integrated ${shellName} Terminal (Ctrl+\`)`}
           >
             <Terminal className="size-3.5" />
-            <span className="hidden sm:inline">Fish</span>
+            <span className="hidden sm:inline">{shellName}</span>
           </button>
         </div>
       </header>
@@ -565,12 +569,13 @@ export function App() {
         </div>
       </div>
 
-      {/* Dockable Fish Terminal */}
+      {/* Dockable Integrated System Shell Terminal */}
       <FishTerminal
         open={terminalOpen}
         cwd={terminalCwd}
         vaultPath={graph.vaultPath}
         wsBase={wsBase}
+        shellName={shellName}
         onClose={() => setTerminalOpen(false)}
         onChangeCwd={setTerminalCwd}
       />
