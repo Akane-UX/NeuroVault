@@ -158,6 +158,336 @@ function buildEdgePath(
   };
 }
 
+/* ---------- Memoized SVG Edges Layer (Zero <foreignObject>, pure SVG) ---------- */
+interface CanvasEdgesLayerProps {
+  edges: CanvasEdge[];
+  nodeMap: Map<string, CanvasNode>;
+  selectedEdgeId: string | null;
+  connecting: { fromNode: string; fromSide: CanvasSide; x: number; y: number } | null;
+  onSelectEdge: (id: string) => void;
+  onEditEdgeLabel: (id: string) => void;
+}
+
+const CanvasEdgesLayer: React.FC<CanvasEdgesLayerProps> = React.memo(
+  ({ edges, nodeMap, selectedEdgeId, connecting, onSelectEdge, onEditEdgeLabel }) => (
+    <svg className="overflow-visible pointer-events-none absolute top-0 left-0" width="1" height="1">
+      <defs>
+        <marker id="nv-arrow-default" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+          <path d="M 0 1 L 8 5 L 0 9 z" fill="#71717a" />
+        </marker>
+        <marker id="nv-arrow-selected" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+          <path d="M 0 1 L 8 5 L 0 9 z" fill="#f4f4f5" />
+        </marker>
+        {Object.entries(PRESET_COLORS).map(([k, val]) => (
+          <marker key={k} id={`nv-arrow-${k}`} markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+            <path d="M 0 1 L 8 5 L 0 9 z" fill={val.stroke} />
+          </marker>
+        ))}
+      </defs>
+
+      {edges.map((edge) => {
+        const a = nodeMap.get(edge.fromNode);
+        const b = nodeMap.get(edge.toNode);
+        if (!a || !b) return null;
+        const inferred = inferSides(a, b);
+        const s1 = edge.fromSide || inferred.fromSide;
+        const s2 = edge.toSide || inferred.toSide;
+        const p1 = getSideAnchor(a, s1);
+        const p2 = getSideAnchor(b, s2);
+        const { d, midX, midY } = buildEdgePath(p1, s1, p2, s2);
+        const isSelected = edge.id === selectedEdgeId;
+        const col = resolveColor(edge.color);
+        const stroke = isSelected ? '#f4f4f5' : col.stroke;
+        const markerId = isSelected
+          ? 'nv-arrow-selected'
+          : edge.color && PRESET_COLORS[edge.color]
+            ? `nv-arrow-${edge.color}`
+            : 'nv-arrow-default';
+        const showToArrow = (edge.toEnd ?? 'arrow') === 'arrow';
+        const showFromArrow = edge.fromEnd === 'arrow';
+        const labelText = edge.label || '';
+        const pillW = Math.max(44, Math.min(220, labelText.length * 6.8 + 18));
+
+        return (
+          <g key={edge.id} className="pointer-events-auto">
+            <path
+              d={d}
+              fill="none"
+              stroke="transparent"
+              strokeWidth="16"
+              className="cursor-pointer"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onSelectEdge(edge.id);
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                onEditEdgeLabel(edge.id);
+              }}
+            />
+            <path
+              d={d}
+              fill="none"
+              stroke={stroke}
+              strokeWidth={isSelected ? 2.6 : 1.8}
+              markerEnd={showToArrow ? `url(#${markerId})` : undefined}
+              markerStart={showFromArrow ? `url(#${markerId})` : undefined}
+              className="pointer-events-none"
+            />
+            {labelText && (
+              <g
+                className="cursor-pointer"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  onSelectEdge(edge.id);
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  onEditEdgeLabel(edge.id);
+                }}
+              >
+                <rect
+                  x={midX - pillW / 2}
+                  y={midY - 11}
+                  width={pillW}
+                  height={22}
+                  rx={11}
+                  fill={isSelected ? '#f4f4f5' : '#0e1016'}
+                  stroke={isSelected ? '#f4f4f5' : 'rgba(255,255,255,0.18)'}
+                  strokeWidth={1}
+                />
+                <text
+                  x={midX}
+                  y={midY + 3.5}
+                  textAnchor="middle"
+                  fill={isSelected ? '#09090b' : '#e4e4e7'}
+                  fontSize="11"
+                  fontFamily="ui-sans-serif, system-ui, sans-serif"
+                  fontWeight={500}
+                >
+                  {labelText.length > 28 ? labelText.slice(0, 26) + '...' : labelText}
+                </text>
+              </g>
+            )}
+          </g>
+        );
+      })}
+
+      {connecting && (() => {
+        const fromNodeObj = nodeMap.get(connecting.fromNode);
+        if (!fromNodeObj) return null;
+        const p1 = getSideAnchor(fromNodeObj, connecting.fromSide);
+        const { d } = buildEdgePath(p1, connecting.fromSide, { x: connecting.x, y: connecting.y }, 'left');
+        return (
+          <path
+            d={d}
+            fill="none"
+            stroke="#e4e4e7"
+            strokeWidth="2"
+            strokeDasharray="6 4"
+            markerEnd="url(#nv-arrow-selected)"
+          />
+        );
+      })()}
+    </svg>
+  )
+);
+
+/* ---------- Memoized Canvas Card (Zero re-render during pan/zoom!) ---------- */
+interface CanvasCardProps {
+  node: CanvasNode;
+  isSelected: boolean;
+  isEditing: boolean;
+  onPointerDown: (e: React.PointerEvent, node: CanvasNode) => void;
+  onDoubleClick: (e: React.MouseEvent, node: CanvasNode) => void;
+  onAnchorPointerDown: (e: React.PointerEvent, node: CanvasNode, side: CanvasSide) => void;
+  onResizePointerDown: (e: React.PointerEvent, node: CanvasNode) => void;
+  onUpdateNode: (id: string, patch: Partial<CanvasNode>) => void;
+  onFinishEdit: () => void;
+  onOpenNoteByPath: (relPath: string) => void;
+  onNavigateWikilink: (target: string) => void;
+}
+
+const CanvasCard: React.FC<CanvasCardProps> = React.memo(
+  ({
+    node,
+    isSelected,
+    isEditing,
+    onPointerDown,
+    onDoubleClick,
+    onAnchorPointerDown,
+    onResizePointerDown,
+    onUpdateNode,
+    onFinishEdit,
+    onOpenNoteByPath,
+    onNavigateWikilink,
+  }) => {
+    const col = resolveColor(node.color);
+    const isGroup = node.type === 'group';
+
+    const renderedMarkdown = useMemo(() => {
+      if (node.type !== 'text' || isEditing) return null;
+      return renderCanvasMarkdown(node.text || '', onNavigateWikilink);
+    }, [node.type, node.text, isEditing, onNavigateWikilink]);
+
+    return (
+      <div
+        onPointerDown={(e) => onPointerDown(e, node)}
+        onDoubleClick={(e) => onDoubleClick(e, node)}
+        style={{
+          transform: `translate3d(${node.x}px, ${node.y}px, 0)`,
+          width: `${node.width}px`,
+          height: `${node.height}px`,
+          borderColor: isSelected ? '#f4f4f5' : col.border,
+          backgroundColor: isGroup ? col.bg : node.color ? col.bg : '#11141b',
+          contain: 'layout style paint',
+        }}
+        className={`group absolute top-0 left-0 rounded-xl border ${
+          isGroup ? 'border-dashed z-0' : 'z-10'
+        } ${isSelected ? 'ring-2 ring-white/30' : ''}`}
+      >
+        {/* Group Header Label */}
+        {isGroup && (
+          <div className="absolute -top-7 left-1 flex items-center">
+            {isEditing ? (
+              <input
+                autoFocus
+                value={node.label || ''}
+                onChange={(e) => onUpdateNode(node.id, { label: e.target.value })}
+                onBlur={onFinishEdit}
+                onKeyDown={(e) => e.key === 'Enter' && onFinishEdit()}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="px-2 py-0.5 rounded-md bg-[#151821] border border-white/25 text-xs font-semibold text-zinc-100 focus:outline-none"
+              />
+            ) : (
+              <span
+                className="px-2 py-0.5 rounded-md bg-[#11141b] border border-white/10 text-xs font-semibold text-zinc-200"
+                style={{ borderColor: col.border }}
+              >
+                {node.label || 'Group'}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Text Card */}
+        {node.type === 'text' && (
+          <div data-card-scroll="true" className="w-full h-full p-3.5 overflow-y-auto">
+            {isEditing ? (
+              <textarea
+                autoFocus
+                value={node.text || ''}
+                onChange={(e) => onUpdateNode(node.id, { text: e.target.value })}
+                onBlur={onFinishEdit}
+                onPointerDown={(e) => e.stopPropagation()}
+                spellCheck={false}
+                className="w-full h-full resize-none bg-transparent text-xs font-mono text-zinc-100 leading-relaxed focus:outline-none select-text"
+              />
+            ) : (
+              <div className="space-y-1.5 text-xs text-zinc-200 leading-relaxed select-text">
+                {renderedMarkdown}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* File Card */}
+        {node.type === 'file' && (
+          <div className="w-full h-full p-3.5 flex flex-col justify-between gap-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileText className="size-4 text-zinc-400 shrink-0" />
+                <span className="text-xs font-semibold text-zinc-100 truncate">
+                  {(node.file || 'Untitled').split('/').pop()}
+                </span>
+              </div>
+              {node.file && (
+                <button
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => onOpenNoteByPath(node.file!)}
+                  className="px-2 py-0.5 rounded bg-white/[0.08] hover:bg-white/[0.15] text-[10px] text-zinc-200 shrink-0 cursor-pointer"
+                >
+                  Open
+                </button>
+              )}
+            </div>
+            <div className="text-[11px] font-mono text-zinc-400 break-all">
+              {node.file}
+              {node.subpath ? <span className="text-zinc-300">{node.subpath}</span> : null}
+            </div>
+            <div className="text-[10px] text-zinc-500">Double-click to open note</div>
+          </div>
+        )}
+
+        {/* Link Card */}
+        {node.type === 'link' && (
+          <div className="w-full h-full p-3.5 flex flex-col justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+              <ExternalLink className="size-4 text-zinc-400 shrink-0" />
+              <span>External Link</span>
+            </div>
+            {isEditing ? (
+              <input
+                autoFocus
+                value={node.url || ''}
+                onChange={(e) => onUpdateNode(node.id, { url: e.target.value })}
+                onBlur={onFinishEdit}
+                onKeyDown={(e) => e.key === 'Enter' && onFinishEdit()}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="w-full px-2 py-1 rounded bg-zinc-950 border border-white/20 text-xs font-mono text-zinc-100 focus:outline-none"
+              />
+            ) : (
+              <a
+                href={node.url}
+                target="_blank"
+                rel="noreferrer"
+                onPointerDown={(e) => e.stopPropagation()}
+                className="text-xs font-mono text-sky-300 hover:underline break-all"
+              >
+                {node.url || 'https://...'}
+              </a>
+            )}
+            <div className="text-[10px] text-zinc-500">Double-click to edit URL</div>
+          </div>
+        )}
+
+        {/* 4 Connection Anchor Handles */}
+        {(['top', 'right', 'bottom', 'left'] as const).map((side) => {
+          const posClass =
+            side === 'top'
+              ? '-top-1.5 left-1/2 -translate-x-1/2'
+              : side === 'bottom'
+                ? '-bottom-1.5 left-1/2 -translate-x-1/2'
+                : side === 'left'
+                  ? '-left-1.5 top-1/2 -translate-y-1/2'
+                  : '-right-1.5 top-1/2 -translate-y-1/2';
+          return (
+            <button
+              key={side}
+              type="button"
+              aria-label={`Connect from ${side}`}
+              onPointerDown={(e) => onAnchorPointerDown(e, node, side)}
+              className={`absolute ${posClass} size-3 rounded-full bg-zinc-100 border-2 border-[#08090d] opacity-0 group-hover:opacity-100 ${
+                isSelected ? 'opacity-100' : ''
+              } hover:scale-125 transition cursor-crosshair z-20`}
+              title="Drag to connect to another node"
+            />
+          );
+        })}
+
+        {/* Bottom-Right Resize Handle */}
+        <div
+          onPointerDown={(e) => onResizePointerDown(e, node)}
+          className="absolute bottom-0 right-0 size-4 cursor-nwse-resize opacity-0 group-hover:opacity-100 flex items-end justify-end p-1"
+          title="Drag to resize"
+        >
+          <div className="size-2 border-r-2 border-b-2 border-zinc-400 rounded-br-[2px]" />
+        </div>
+      </div>
+    );
+  }
+);
+
 export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   canvasNodes,
   allNodes,
@@ -184,16 +514,42 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   const [filePickerModal, setFilePickerModal] = useState(false);
   const [filePickerQuery, setFilePickerQuery] = useState('');
 
-  // Viewport transform: screenX = worldX * zoom + panX
-  const [viewport, setViewport] = useState({ panX: 120, panY: 120, zoom: 0.8 });
-  const viewportRef = useRef(viewport);
-  viewportRef.current = viewport;
+  // Zero-React-Rerender Viewport: stored in ref, painted via requestAnimationFrame directly on DOM!
+  const viewportRef = useRef({ panX: 120, panY: 120, zoom: 0.8 });
+  const worldRef = useRef<HTMLDivElement | null>(null);
+  const zoomLabelRef = useRef<HTMLSpanElement | null>(null);
+  const rafRef = useRef<number>(0);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const docRef = useRef(doc);
   docRef.current = doc;
+  const editingNodeIdRef = useRef(editingNodeId);
+  editingNodeIdRef.current = editingNodeId;
 
-  // Interactive drag state (pan / move node / resize node / connect edge)
+  const paintViewportNow = useCallback(() => {
+    rafRef.current = 0;
+    const { panX, panY, zoom } = viewportRef.current;
+    if (worldRef.current) {
+      worldRef.current.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoom})`;
+    }
+    if (zoomLabelRef.current) {
+      zoomLabelRef.current.textContent = `${Math.round(zoom * 100)}%`;
+    }
+  }, []);
+
+  const scheduleViewportPaint = useCallback(() => {
+    if (!rafRef.current) {
+      rafRef.current = requestAnimationFrame(paintViewportNow);
+    }
+  }, [paintViewportNow]);
+
+  useEffect(() => {
+    paintViewportNow();
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [paintViewportNow]);
+
   const [connecting, setConnecting] = useState<{
     fromNode: string;
     fromSide: CanvasSide;
@@ -222,43 +578,47 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     | null
   >(null);
 
-  // Auto-select first available .canvas file if none active
   useEffect(() => {
     if (!activeCanvasPath && canvasNodes.length > 0) {
       onSelectCanvasPath(canvasNodes[0].path);
     }
   }, [activeCanvasPath, canvasNodes, onSelectCanvasPath]);
 
-  const fitToView = useCallback((nodesToFit: CanvasNode[]) => {
-    const el = containerRef.current;
-    if (!el || nodesToFit.length === 0) {
-      setViewport({ panX: 120, panY: 120, zoom: 0.85 });
-      return;
-    }
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const n of nodesToFit) {
-      minX = Math.min(minX, n.x);
-      minY = Math.min(minY, n.y);
-      maxX = Math.max(maxX, n.x + n.width);
-      maxY = Math.max(maxY, n.y + n.height);
-    }
-    const pad = 80;
-    const bw = Math.max(200, maxX - minX + pad * 2);
-    const bh = Math.max(200, maxY - minY + pad * 2);
-    const cw = Math.max(300, el.clientWidth);
-    const ch = Math.max(240, el.clientHeight);
-    const zoom = Math.max(0.18, Math.min(1.15, Math.min(cw / bw, ch / bh)));
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    setViewport({
-      zoom,
-      panX: cw / 2 - cx * zoom,
-      panY: ch / 2 - cy * zoom,
-    });
-  }, []);
+  const fitToView = useCallback(
+    (nodesToFit: CanvasNode[]) => {
+      const el = containerRef.current;
+      if (!el || nodesToFit.length === 0) {
+        viewportRef.current = { panX: 120, panY: 120, zoom: 0.85 };
+        scheduleViewportPaint();
+        return;
+      }
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const n of nodesToFit) {
+        minX = Math.min(minX, n.x);
+        minY = Math.min(minY, n.y);
+        maxX = Math.max(maxX, n.x + n.width);
+        maxY = Math.max(maxY, n.y + n.height);
+      }
+      const pad = 80;
+      const bw = Math.max(200, maxX - minX + pad * 2);
+      const bh = Math.max(200, maxY - minY + pad * 2);
+      const cw = Math.max(300, el.clientWidth);
+      const ch = Math.max(240, el.clientHeight);
+      const zoom = Math.max(0.18, Math.min(1.15, Math.min(cw / bw, ch / bh)));
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      viewportRef.current = {
+        zoom,
+        panX: cw / 2 - cx * zoom,
+        panY: ch / 2 - cy * zoom,
+      };
+      scheduleViewportPaint();
+    },
+    [scheduleViewportPaint]
+  );
 
   // Load selected .canvas file
   useEffect(() => {
@@ -379,9 +739,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     [snapToGrid]
   );
 
-  // Wheel zoom centered at cursor
+  // Zero-React-Rerender Wheel Zoom centered at cursor
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    // Allow normal scroll inside an active textarea or scrollable text card when not holding Ctrl
     const target = e.target as HTMLElement;
     if (!e.ctrlKey && target.closest('[data-card-scroll]')) {
       const scrollable = target.closest('[data-card-scroll]') as HTMLElement;
@@ -392,17 +751,34 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     if (!rect) return;
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
-    const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
-    setViewport((prev) => {
-      const nextZoom = Math.max(0.15, Math.min(2.5, prev.zoom * factor));
-      const worldX = (mx - prev.panX) / prev.zoom;
-      const worldY = (my - prev.panY) / prev.zoom;
-      return {
-        zoom: nextZoom,
-        panX: mx - worldX * nextZoom,
-        panY: my - worldY * nextZoom,
-      };
-    });
+    const step = Math.min(0.18, Math.max(0.04, Math.abs(e.deltaY) * (e.ctrlKey ? 0.008 : 0.0014)));
+    const factor = e.deltaY < 0 ? 1 + step : 1 / (1 + step);
+    const prev = viewportRef.current;
+    const nextZoom = Math.max(0.15, Math.min(2.5, prev.zoom * factor));
+    const worldX = (mx - prev.panX) / prev.zoom;
+    const worldY = (my - prev.panY) / prev.zoom;
+    viewportRef.current = {
+      zoom: nextZoom,
+      panX: mx - worldX * nextZoom,
+      panY: my - worldY * nextZoom,
+    };
+    scheduleViewportPaint();
+  };
+
+  const zoomStepButton = (mult: number) => {
+    const el = containerRef.current;
+    const prev = viewportRef.current;
+    const mx = el ? el.clientWidth / 2 : 400;
+    const my = el ? el.clientHeight / 2 : 300;
+    const nextZoom = Math.max(0.15, Math.min(2.5, prev.zoom * mult));
+    const worldX = (mx - prev.panX) / prev.zoom;
+    const worldY = (my - prev.panY) / prev.zoom;
+    viewportRef.current = {
+      zoom: nextZoom,
+      panX: mx - worldX * nextZoom,
+      panY: my - worldY * nextZoom,
+    };
+    scheduleViewportPaint();
   };
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -421,9 +797,9 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
 
-  const handleNodePointerDown = (e: React.PointerEvent, node: CanvasNode) => {
+  const handleNodePointerDown = useCallback((e: React.PointerEvent, node: CanvasNode) => {
     e.stopPropagation();
-    if (editingNodeId === node.id) return;
+    if (editingNodeIdRef.current === node.id) return;
     setSelectedNodeId(node.id);
     setSelectedEdgeId(null);
     setEditingEdgeLabelId(null);
@@ -431,7 +807,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     const origPositions = new Map<string, { x: number; y: number }>();
     origPositions.set(node.id, { x: node.x, y: node.y });
 
-    // Moving a group also moves nodes fully inside it (just like Obsidian!)
     if (node.type === 'group') {
       for (const other of docRef.current.nodes) {
         if (other.id === node.id) continue;
@@ -450,9 +825,21 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       startY: e.clientY,
       origPositions,
     };
-  };
+  }, []);
 
-  const handleResizePointerDown = (e: React.PointerEvent, node: CanvasNode) => {
+  const handleNodeDoubleClick = useCallback(
+    (e: React.MouseEvent, node: CanvasNode) => {
+      e.stopPropagation();
+      if (node.type === 'text' || node.type === 'group' || node.type === 'link') {
+        setEditingNodeId(node.id);
+      } else if (node.type === 'file' && node.file) {
+        onOpenNoteByPath(node.file);
+      }
+    },
+    [onOpenNoteByPath]
+  );
+
+  const handleResizePointerDown = useCallback((e: React.PointerEvent, node: CanvasNode) => {
     e.stopPropagation();
     setSelectedNodeId(node.id);
     dragRef.current = {
@@ -463,23 +850,26 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       origW: node.width,
       origH: node.height,
     };
-  };
+  }, []);
 
-  const handleAnchorPointerDown = (e: React.PointerEvent, node: CanvasNode, side: CanvasSide) => {
-    e.stopPropagation();
-    const anchor = getSideAnchor(node, side);
-    dragRef.current = { kind: 'connect', fromNode: node.id, fromSide: side };
-    setConnecting({ fromNode: node.id, fromSide: side, x: anchor.x, y: anchor.y });
-  };
+  const handleAnchorPointerDown = useCallback(
+    (e: React.PointerEvent, node: CanvasNode, side: CanvasSide) => {
+      e.stopPropagation();
+      const anchor = getSideAnchor(node, side);
+      dragRef.current = { kind: 'connect', fromNode: node.id, fromSide: side };
+      setConnecting({ fromNode: node.id, fromSide: side, x: anchor.x, y: anchor.y });
+    },
+    []
+  );
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
     if (!d) return;
 
     if (d.kind === 'pan') {
-      const dx = e.clientX - d.startX;
-      const dy = e.clientY - d.startY;
-      setViewport((prev) => ({ ...prev, panX: d.origPanX + dx, panY: d.origPanY + dy }));
+      viewportRef.current.panX = d.origPanX + (e.clientX - d.startX);
+      viewportRef.current.panY = d.origPanY + (e.clientY - d.startY);
+      scheduleViewportPaint();
       return;
     }
 
@@ -492,7 +882,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
         nodes: prev.nodes.map((n) => {
           const orig = d.origPositions.get(n.id);
           if (!orig) return n;
-          return { ...n, x: snap(orig.x + dx), y: snap(orig.y + dy) };
+          const nx = snap(orig.x + dx);
+          const ny = snap(orig.y + dy);
+          if (nx === n.x && ny === n.y) return n;
+          return { ...n, x: nx, y: ny };
         }),
       }));
       setDirty(true);
@@ -530,7 +923,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
 
     if (d && d.kind === 'connect') {
       const pt = screenToWorld(e.clientX, e.clientY);
-      // Find topmost target node under drop point (excluding source)
       const candidates = [...docRef.current.nodes].reverse();
       const target = candidates.find(
         (n) =>
@@ -615,21 +1007,35 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     setDirty(true);
   };
 
-  const updateNode = (id: string, patch: Partial<CanvasNode>) => {
+  const updateNode = useCallback((id: string, patch: Partial<CanvasNode>) => {
     setDoc((prev) => ({
       ...prev,
       nodes: prev.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
     }));
     setDirty(true);
-  };
+  }, []);
 
-  const updateEdge = (id: string, patch: Partial<CanvasEdge>) => {
+  const updateEdge = useCallback((id: string, patch: Partial<CanvasEdge>) => {
     setDoc((prev) => ({
       ...prev,
       edges: prev.edges.map((e) => (e.id === id ? { ...e, ...patch } : e)),
     }));
     setDirty(true);
-  };
+  }, []);
+
+  const handleFinishEdit = useCallback(() => setEditingNodeId(null), []);
+
+  const handleSelectEdge = useCallback((id: string) => {
+    setSelectedEdgeId(id);
+    setSelectedNodeId(null);
+    setEditingNodeId(null);
+  }, []);
+
+  const handleEditEdgeLabel = useCallback((id: string) => {
+    setSelectedEdgeId(id);
+    setSelectedNodeId(null);
+    setEditingEdgeLabelId(id);
+  }, []);
 
   const handleCreateNewCanvas = async () => {
     const clean = newCanvasName.trim().replace(/\.canvas$/i, '');
@@ -658,20 +1064,16 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       .slice(0, 14);
   }, [allNodes, filePickerQuery]);
 
-  // Render groups first (bottom layer), then non-groups in array order
   const orderedNodes = useMemo(() => {
     const groups = doc.nodes.filter((n) => n.type === 'group');
     const others = doc.nodes.filter((n) => n.type !== 'group');
     return [...groups, ...others];
   }, [doc.nodes]);
 
-  const dotStep = Math.max(12, 20 * viewport.zoom);
-
   return (
     <div className="h-full w-full flex flex-col bg-[#08090d] text-zinc-100 select-none overflow-hidden">
       {/* Top Canvas Toolbar */}
       <div className="h-11 shrink-0 px-3 border-b border-white/[0.08] bg-[#0e1016] flex items-center justify-between gap-2 z-20">
-        {/* Left: Canvas File Picker + New Canvas */}
         <div className="flex items-center gap-2 min-w-0">
           <select
             aria-label="Select canvas file"
@@ -772,21 +1174,20 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
         <div className="flex items-center gap-1.5">
           <div className="flex items-center bg-white/[0.04] rounded-lg border border-white/[0.08] overflow-hidden">
             <button
-              onClick={() =>
-                setViewport((p) => ({ ...p, zoom: Math.max(0.15, Number((p.zoom / 1.15).toFixed(2))) }))
-              }
+              onClick={() => zoomStepButton(1 / 1.18)}
               className="p-1.5 text-zinc-400 hover:text-white hover:bg-white/[0.07] cursor-pointer"
               title="Zoom Out"
             >
               <ZoomOut className="size-3.5" />
             </button>
-            <span className="px-1.5 text-[10px] font-mono tabular-nums text-zinc-300 w-10 text-center">
-              {Math.round(viewport.zoom * 100)}%
+            <span
+              ref={zoomLabelRef}
+              className="px-1.5 text-[10px] font-mono tabular-nums text-zinc-300 w-10 text-center"
+            >
+              80%
             </span>
             <button
-              onClick={() =>
-                setViewport((p) => ({ ...p, zoom: Math.min(2.5, Number((p.zoom * 1.15).toFixed(2))) }))
-              }
+              onClick={() => zoomStepButton(1.18)}
               className="p-1.5 text-zinc-400 hover:text-white hover:bg-white/[0.07] cursor-pointer"
               title="Zoom In"
             >
@@ -825,7 +1226,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
         </div>
       </div>
 
-      {/* Infinite Canvas Viewport */}
+      {/* Infinite Canvas Viewport (Static lightweight dot-grid: ZERO background repaint during zoom!) */}
       <div
         ref={containerRef}
         data-canvas-viewport="true"
@@ -834,9 +1235,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         style={{
-          backgroundImage: 'radial-gradient(rgba(255,255,255,0.12) 1px, transparent 1px)',
-          backgroundSize: `${dotStep}px ${dotStep}px`,
-          backgroundPosition: `${viewport.panX % dotStep}px ${viewport.panY % dotStep}px`,
+          backgroundImage: 'radial-gradient(rgba(255,255,255,0.09) 1px, transparent 1px)',
+          backgroundSize: '24px 24px',
         }}
         className="flex-1 relative overflow-hidden cursor-grab active:cursor-grabbing"
       >
@@ -865,336 +1265,37 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           </div>
         )}
 
-        {/* World Space Layer */}
+        {/* GPU-Composited World Space Layer (transformed directly via ref in rAF) */}
         <div
-          style={{
-            transform: `translate3d(${viewport.panX}px, ${viewport.panY}px, 0) scale(${viewport.zoom})`,
-            transformOrigin: '0 0',
-          }}
+          ref={worldRef}
+          style={{ transformOrigin: '0 0' }}
           className="absolute top-0 left-0 will-change-transform"
         >
-          {/* SVG Edges Layer */}
-          <svg
-            className="overflow-visible pointer-events-none absolute top-0 left-0"
-            width="1"
-            height="1"
-          >
-            <defs>
-              <marker
-                id="nv-arrow-default"
-                markerWidth="10"
-                markerHeight="10"
-                refX="8"
-                refY="5"
-                orient="auto"
-              >
-                <path d="M 0 1 L 8 5 L 0 9 z" fill="#71717a" />
-              </marker>
-              <marker
-                id="nv-arrow-selected"
-                markerWidth="10"
-                markerHeight="10"
-                refX="8"
-                refY="5"
-                orient="auto"
-              >
-                <path d="M 0 1 L 8 5 L 0 9 z" fill="#f4f4f5" />
-              </marker>
-              {Object.entries(PRESET_COLORS).map(([k, val]) => (
-                <marker
-                  key={k}
-                  id={`nv-arrow-${k}`}
-                  markerWidth="10"
-                  markerHeight="10"
-                  refX="8"
-                  refY="5"
-                  orient="auto"
-                >
-                  <path d="M 0 1 L 8 5 L 0 9 z" fill={val.stroke} />
-                </marker>
-              ))}
-            </defs>
+          <CanvasEdgesLayer
+            edges={doc.edges}
+            nodeMap={nodeMap}
+            selectedEdgeId={selectedEdgeId}
+            connecting={connecting}
+            onSelectEdge={handleSelectEdge}
+            onEditEdgeLabel={handleEditEdgeLabel}
+          />
 
-            {doc.edges.map((edge) => {
-              const a = nodeMap.get(edge.fromNode);
-              const b = nodeMap.get(edge.toNode);
-              if (!a || !b) return null;
-              const inferred = inferSides(a, b);
-              const s1 = edge.fromSide || inferred.fromSide;
-              const s2 = edge.toSide || inferred.toSide;
-              const p1 = getSideAnchor(a, s1);
-              const p2 = getSideAnchor(b, s2);
-              const { d, midX, midY } = buildEdgePath(p1, s1, p2, s2);
-              const isSelected = edge.id === selectedEdgeId;
-              const col = resolveColor(edge.color);
-              const stroke = isSelected ? '#f4f4f5' : col.stroke;
-              const markerId = isSelected
-                ? 'nv-arrow-selected'
-                : edge.color && PRESET_COLORS[edge.color]
-                  ? `nv-arrow-${edge.color}`
-                  : 'nv-arrow-default';
-              const showToArrow = (edge.toEnd ?? 'arrow') === 'arrow';
-              const showFromArrow = edge.fromEnd === 'arrow';
-
-              return (
-                <g key={edge.id} className="pointer-events-auto">
-                  {/* Wide invisible hit target for easy clicking */}
-                  <path
-                    d={d}
-                    fill="none"
-                    stroke="transparent"
-                    strokeWidth="16"
-                    className="cursor-pointer"
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      setSelectedEdgeId(edge.id);
-                      setSelectedNodeId(null);
-                      setEditingNodeId(null);
-                    }}
-                    onDoubleClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedEdgeId(edge.id);
-                      setEditingEdgeLabelId(edge.id);
-                    }}
-                  />
-                  <path
-                    d={d}
-                    fill="none"
-                    stroke={stroke}
-                    strokeWidth={isSelected ? 2.6 : 1.8}
-                    markerEnd={showToArrow ? `url(#${markerId})` : undefined}
-                    markerStart={showFromArrow ? `url(#${markerId})` : undefined}
-                    className="pointer-events-none"
-                  />
-                  {edge.label && (
-                    <foreignObject
-                      x={midX - 90}
-                      y={midY - 14}
-                      width="180"
-                      height="28"
-                      className="overflow-visible pointer-events-auto"
-                    >
-                      <div className="flex items-center justify-center">
-                        <span
-                          onPointerDown={(e) => {
-                            e.stopPropagation();
-                            setSelectedEdgeId(edge.id);
-                            setSelectedNodeId(null);
-                          }}
-                          onDoubleClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedEdgeId(edge.id);
-                            setEditingEdgeLabelId(edge.id);
-                          }}
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap border cursor-pointer ${
-                            isSelected
-                              ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
-                              : 'bg-[#0e1016] text-zinc-200 border-white/15'
-                          }`}
-                        >
-                          {edge.label}
-                        </span>
-                      </div>
-                    </foreignObject>
-                  )}
-                </g>
-              );
-            })}
-
-            {/* Live rubber-band edge while connecting */}
-            {connecting && (() => {
-              const fromNodeObj = nodeMap.get(connecting.fromNode);
-              if (!fromNodeObj) return null;
-              const p1 = getSideAnchor(fromNodeObj, connecting.fromSide);
-              const { d } = buildEdgePath(
-                p1,
-                connecting.fromSide,
-                { x: connecting.x, y: connecting.y },
-                'left'
-              );
-              return (
-                <path
-                  d={d}
-                  fill="none"
-                  stroke="#e4e4e7"
-                  strokeWidth="2"
-                  strokeDasharray="6 4"
-                  markerEnd="url(#nv-arrow-selected)"
-                />
-              );
-            })()}
-          </svg>
-
-          {/* Nodes Layer */}
-          {orderedNodes.map((node) => {
-            const isSelected = node.id === selectedNodeId;
-            const isEditing = node.id === editingNodeId;
-            const col = resolveColor(node.color);
-            const isGroup = node.type === 'group';
-
-            return (
-              <div
-                key={node.id}
-                onPointerDown={(e) => handleNodePointerDown(e, node)}
-                onDoubleClick={(e) => {
-                  e.stopPropagation();
-                  if (node.type === 'text' || node.type === 'group' || node.type === 'link') {
-                    setEditingNodeId(node.id);
-                  } else if (node.type === 'file' && node.file) {
-                    onOpenNoteByPath(node.file);
-                  }
-                }}
-                style={{
-                  transform: `translate3d(${node.x}px, ${node.y}px, 0)`,
-                  width: `${node.width}px`,
-                  height: `${node.height}px`,
-                  borderColor: isSelected ? '#f4f4f5' : col.border,
-                  backgroundColor: isGroup ? col.bg : node.color ? col.bg : '#11141b',
-                }}
-                className={`group absolute top-0 left-0 rounded-xl border transition-shadow ${
-                  isGroup ? 'border-dashed z-0' : 'z-10 shadow-xl'
-                } ${isSelected ? 'ring-2 ring-white/30' : ''}`}
-              >
-                {/* Group Header Label */}
-                {isGroup && (
-                  <div className="absolute -top-7 left-1 flex items-center">
-                    {isEditing ? (
-                      <input
-                        autoFocus
-                        value={node.label || ''}
-                        onChange={(e) => updateNode(node.id, { label: e.target.value })}
-                        onBlur={() => setEditingNodeId(null)}
-                        onKeyDown={(e) => e.key === 'Enter' && setEditingNodeId(null)}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        className="px-2 py-0.5 rounded-md bg-[#151821] border border-white/25 text-xs font-semibold text-zinc-100 focus:outline-none"
-                      />
-                    ) : (
-                      <span
-                        className="px-2 py-0.5 rounded-md bg-[#11141b] border border-white/10 text-xs font-semibold text-zinc-200"
-                        style={{ borderColor: col.border }}
-                      >
-                        {node.label || 'Group'}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {/* Text Card */}
-                {node.type === 'text' && (
-                  <div data-card-scroll="true" className="w-full h-full p-3.5 overflow-y-auto">
-                    {isEditing ? (
-                      <textarea
-                        autoFocus
-                        value={node.text || ''}
-                        onChange={(e) => updateNode(node.id, { text: e.target.value })}
-                        onBlur={() => setEditingNodeId(null)}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        spellCheck={false}
-                        className="w-full h-full resize-none bg-transparent text-xs font-mono text-zinc-100 leading-relaxed focus:outline-none select-text"
-                      />
-                    ) : (
-                      <div className="space-y-1.5 text-xs text-zinc-200 leading-relaxed select-text">
-                        {renderCanvasMarkdown(node.text || '', onNavigateWikilink)}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* File Card */}
-                {node.type === 'file' && (
-                  <div className="w-full h-full p-3.5 flex flex-col justify-between gap-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <FileText className="size-4 text-zinc-400 shrink-0" />
-                        <span className="text-xs font-semibold text-zinc-100 truncate">
-                          {(node.file || 'Untitled').split('/').pop()}
-                        </span>
-                      </div>
-                      {node.file && (
-                        <button
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={() => onOpenNoteByPath(node.file!)}
-                          className="px-2 py-0.5 rounded bg-white/[0.08] hover:bg-white/[0.15] text-[10px] text-zinc-200 shrink-0 cursor-pointer"
-                        >
-                          Open
-                        </button>
-                      )}
-                    </div>
-                    <div className="text-[11px] font-mono text-zinc-400 break-all">
-                      {node.file}
-                      {node.subpath ? <span className="text-zinc-300">{node.subpath}</span> : null}
-                    </div>
-                    <div className="text-[10px] text-zinc-500">Double-click to open note</div>
-                  </div>
-                )}
-
-                {/* Link Card */}
-                {node.type === 'link' && (
-                  <div className="w-full h-full p-3.5 flex flex-col justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
-                      <ExternalLink className="size-4 text-zinc-400 shrink-0" />
-                      <span>External Link</span>
-                    </div>
-                    {isEditing ? (
-                      <input
-                        autoFocus
-                        value={node.url || ''}
-                        onChange={(e) => updateNode(node.id, { url: e.target.value })}
-                        onBlur={() => setEditingNodeId(null)}
-                        onKeyDown={(e) => e.key === 'Enter' && setEditingNodeId(null)}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        className="w-full px-2 py-1 rounded bg-zinc-950 border border-white/20 text-xs font-mono text-zinc-100 focus:outline-none"
-                      />
-                    ) : (
-                      <a
-                        href={node.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        className="text-xs font-mono text-sky-300 hover:underline break-all"
-                      >
-                        {node.url || 'https://...'}
-                      </a>
-                    )}
-                    <div className="text-[10px] text-zinc-500">Double-click to edit URL</div>
-                  </div>
-                )}
-
-                {/* 4 Connection Anchor Handles (Drag to connect nodes!) */}
-                {(['top', 'right', 'bottom', 'left'] as const).map((side) => {
-                  const posClass =
-                    side === 'top'
-                      ? '-top-1.5 left-1/2 -translate-x-1/2'
-                      : side === 'bottom'
-                        ? '-bottom-1.5 left-1/2 -translate-x-1/2'
-                        : side === 'left'
-                          ? '-left-1.5 top-1/2 -translate-y-1/2'
-                          : '-right-1.5 top-1/2 -translate-y-1/2';
-                  return (
-                    <button
-                      key={side}
-                      type="button"
-                      aria-label={`Connect from ${side}`}
-                      onPointerDown={(e) => handleAnchorPointerDown(e, node, side)}
-                      className={`absolute ${posClass} size-3 rounded-full bg-zinc-100 border-2 border-[#08090d] opacity-0 group-hover:opacity-100 ${
-                        isSelected ? 'opacity-100' : ''
-                      } hover:scale-125 transition cursor-crosshair z-20`}
-                      title="Drag to connect to another node"
-                    />
-                  );
-                })}
-
-                {/* Bottom-Right Resize Handle */}
-                <div
-                  onPointerDown={(e) => handleResizePointerDown(e, node)}
-                  className="absolute bottom-0 right-0 size-4 cursor-nwse-resize opacity-0 group-hover:opacity-100 flex items-end justify-end p-1"
-                  title="Drag to resize"
-                >
-                  <div className="size-2 border-r-2 border-b-2 border-zinc-400 rounded-br-[2px]" />
-                </div>
-              </div>
-            );
-          })}
+          {orderedNodes.map((node) => (
+            <CanvasCard
+              key={node.id}
+              node={node}
+              isSelected={node.id === selectedNodeId}
+              isEditing={node.id === editingNodeId}
+              onPointerDown={handleNodePointerDown}
+              onDoubleClick={handleNodeDoubleClick}
+              onAnchorPointerDown={handleAnchorPointerDown}
+              onResizePointerDown={handleResizePointerDown}
+              onUpdateNode={updateNode}
+              onFinishEdit={handleFinishEdit}
+              onOpenNoteByPath={onOpenNoteByPath}
+              onNavigateWikilink={onNavigateWikilink}
+            />
+          ))}
         </div>
 
         {/* Floating Selection Context Bar (Node or Edge) */}
@@ -1203,7 +1304,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
             onPointerDown={(e) => e.stopPropagation()}
             className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#11141b] border border-white/15 shadow-2xl text-xs"
           >
-            {/* Color Swatches */}
             <div className="flex items-center gap-1">
               <button
                 onClick={() =>
@@ -1273,7 +1373,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           </div>
         )}
 
-        {/* Bottom-Right Stats */}
         <div className="pointer-events-none absolute bottom-3 right-3 text-[10px] font-mono text-zinc-500 tabular-nums">
           {doc.nodes.length} cards / {doc.edges.length} edges
         </div>
