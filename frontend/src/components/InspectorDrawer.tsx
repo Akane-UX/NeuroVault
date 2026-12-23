@@ -188,21 +188,21 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = React.memo(({
             <div className="grid grid-cols-3 gap-1.5">
               <button
                 onClick={() => onOpenEditor(node)}
-                className="px-2 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-200 text-xs flex items-center justify-center gap-1 cursor-pointer"
+                className="px-2 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-zinc-100 text-xs flex items-center justify-center gap-1 cursor-pointer"
               >
-                <FileEdit className="w-3.5 h-3.5" />
+                <FileEdit className="size-3.5" />
                 <span>Edit</span>
               </button>
               <button
                 onClick={() => onFocusNode(node.id)}
-                className="px-2 py-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-700/70 border border-slate-700/60 text-slate-200 text-xs flex items-center justify-center gap-1 cursor-pointer"
+                className="px-2 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-zinc-200 text-xs flex items-center justify-center gap-1 cursor-pointer"
               >
-                <Crosshair className="w-3.5 h-3.5" />
+                <Crosshair className="size-3.5" />
                 <span>Fly 3D</span>
               </button>
               <button
                 onClick={() => onOpenContextPack(node.id)}
-                className="px-2 py-1.5 rounded-lg bg-zinc-800/80 hover:bg-zinc-700/80 border border-zinc-700/70 text-cyan-200 text-xs flex items-center justify-center gap-1 cursor-pointer"
+                className="px-2 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-zinc-200 text-xs flex items-center justify-center gap-1 cursor-pointer"
                 title="1-Click AI Context Pack"
               >
                 <Sparkles className="size-3.5" />
@@ -269,9 +269,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = React.memo(({
               <button
                 onClick={handleSaveNode}
                 disabled={saving}
-                className="w-full py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                className="w-full py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
               >
-                <Save className="w-3.5 h-3.5" />
+                <Save className="size-3.5" />
                 <span>{saving ? 'Saving...' : 'Save Node Description'}</span>
               </button>
             </div>
@@ -445,7 +445,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = React.memo(({
               <button
                 onClick={handleSaveEdge}
                 disabled={saving}
-                className="flex-1 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-zinc-950 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 py-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Save className="size-3.5" />
                 <span>Save Relation</span>

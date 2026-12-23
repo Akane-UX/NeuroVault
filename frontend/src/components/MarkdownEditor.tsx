@@ -149,7 +149,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
             <button
               onClick={() => setMode('edit')}
               aria-label="Edit mode"
-              className={`p-1 rounded-md text-xs cursor-pointer ${mode === 'edit' ? 'bg-cyan-500/20 text-cyan-300' : 'text-zinc-400 hover:text-zinc-100'}`}
+              className={`p-1 rounded-md text-xs cursor-pointer ${mode === 'edit' ? 'bg-white/[0.12] text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'}`}
               title="Edit Only (Fastest)"
             >
               <FileCode2 className="size-3.5" />
@@ -157,7 +157,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
             <button
               onClick={() => setMode('split')}
               aria-label="Split editor and preview"
-              className={`p-1 rounded-md text-xs cursor-pointer ${mode === 'split' ? 'bg-cyan-500/20 text-cyan-300' : 'text-zinc-400 hover:text-zinc-100'}`}
+              className={`p-1 rounded-md text-xs cursor-pointer ${mode === 'split' ? 'bg-white/[0.12] text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'}`}
               title="Split View"
             >
               <Columns2 className="size-3.5" />
@@ -165,7 +165,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
             <button
               onClick={() => setMode('preview')}
               aria-label="Preview mode"
-              className={`p-1 rounded-md text-xs cursor-pointer ${mode === 'preview' ? 'bg-cyan-500/20 text-cyan-300' : 'text-zinc-400 hover:text-zinc-100'}`}
+              className={`p-1 rounded-md text-xs cursor-pointer ${mode === 'preview' ? 'bg-white/[0.12] text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'}`}
               title="Preview Only"
             >
               <Eye className="size-3.5" />
@@ -175,7 +175,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
           <button
             onClick={handleSave}
             disabled={saving || !dirty}
-            className="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 text-xs flex items-center gap-1 cursor-pointer disabled:opacity-40"
+            className="px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs flex items-center gap-1 cursor-pointer disabled:opacity-35"
           >
             <Save className="size-3.5" />
             <span>{saving ? 'Saving' : 'Save'}</span>

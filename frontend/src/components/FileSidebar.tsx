@@ -74,16 +74,16 @@ export const FileSidebar: React.FC<FileSidebarProps> = React.memo(({
               setVaultInput(vaultPath);
               setEditingVault((v) => !v);
             }}
-            className="flex items-center gap-1.5 text-xs font-semibold text-cyan-300 hover:text-cyan-100 truncate cursor-pointer"
+            className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200 hover:text-white truncate cursor-pointer"
             title={vaultPath}
           >
-            <FolderOpen className="w-4 h-4 shrink-0" />
+            <FolderOpen className="size-4 text-zinc-400 shrink-0" />
             <span className="truncate">{vaultName || 'Vault'}</span>
           </button>
           <button
             onClick={() => setCreatingNote((v) => !v)}
             aria-label="Create new Markdown note"
-            className="p-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 cursor-pointer"
+            className="p-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 cursor-pointer"
             title="New Markdown Note"
           >
             <Plus className="size-3.5" />
@@ -146,8 +146,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = React.memo(({
               onClick={() => onTypeFilterChange(t)}
               className={`px-1.5 py-0.5 rounded text-[10px] uppercase font-medium cursor-pointer transition ${
                 activeTypeFilter === t
-                  ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-500/50'
-                  : 'bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-transparent'
+                  ? 'bg-white/[0.14] text-zinc-100 border border-white/20'
+                  : 'bg-white/[0.04] text-zinc-400 hover:text-zinc-200 border border-transparent'
               }`}
             >
               {t}
@@ -226,7 +226,7 @@ const TreeRow: React.FC<{
       onClick={() => node.nodeId && onSelectNode(node.nodeId)}
       style={{ paddingLeft: `${depth * 12 + 18}px` }}
       className={`w-full flex items-center gap-1.5 py-1 pr-2 rounded-md text-left cursor-pointer transition ${
-        active ? 'bg-cyan-500/20 text-cyan-200' : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
+        active ? 'bg-white/[0.12] text-zinc-100' : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
       }`}
     >
       <span

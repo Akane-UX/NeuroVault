@@ -99,7 +99,7 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
           <div className="flex gap-2">
             <button
               onClick={handleFindPath}
-              className="px-3 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-zinc-950 font-semibold text-xs cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs cursor-pointer"
             >
               Trace in 3D
             </button>
@@ -177,7 +177,7 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
             </select>
             <button
               onClick={handleBuildPack}
-              className="px-3 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-zinc-950 font-semibold text-xs cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs cursor-pointer"
             >
               Build
             </button>

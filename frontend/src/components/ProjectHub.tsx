@@ -71,20 +71,20 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
         <div className="flex items-center gap-2">
           <button
             onClick={() => setTab('projects')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
               tab === 'projects'
-                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
-                : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+                ? 'bg-white/[0.12] text-zinc-100 border border-white/15'
+                : 'bg-white/[0.04] text-zinc-400 hover:text-zinc-200 border border-transparent'
             }`}
           >
             Projects ({projects.length})
           </button>
           <button
             onClick={() => setTab('kanban')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
               tab === 'kanban'
-                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
-                : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+                ? 'bg-white/[0.12] text-zinc-100 border border-white/15'
+                : 'bg-white/[0.04] text-zinc-400 hover:text-zinc-200 border border-transparent'
             }`}
           >
             Kanban Tasks ({tasks.length})
@@ -173,9 +173,9 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                     )}
                     <button
                       onClick={() => onFocusProject3D(p.nodeId)}
-                      className="px-2 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-[11px] flex items-center gap-1 cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-white/[0.1] hover:bg-white/[0.16] text-zinc-100 text-[11px] flex items-center gap-1 cursor-pointer"
                     >
-                      <Crosshair className="w-3 h-3" />
+                      <Crosshair className="size-3" />
                       <span>3D</span>
                     </button>
                   </div>

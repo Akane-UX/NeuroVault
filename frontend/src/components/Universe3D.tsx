@@ -1175,7 +1175,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       {/* Hover Tooltip (positioned via direct DOM ref transform) */}
       <div
         ref={tooltipRef}
-        className={`pointer-events-none absolute top-0 left-0 z-30 w-72 nv-panel rounded-lg p-3 shadow-xl border-cyan-500/35 ${
+        className={`pointer-events-none absolute top-0 left-0 z-30 w-72 nv-panel rounded-lg p-3 shadow-xl border-white/15 ${
           hoveredNode ? 'block' : 'hidden'
         }`}
       >
@@ -1199,202 +1199,205 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
             <div className="mt-2 flex items-center gap-3 text-[10px] font-mono tabular-nums text-zinc-400">
               <span>IN {hoveredNode.inDegree}</span>
               <span>OUT {hoveredNode.outDegree}</span>
-              {hoveredNode.project && <span className="text-cyan-400 truncate">#{hoveredNode.project}</span>}
+              {hoveredNode.project && <span className="text-zinc-300 truncate">#{hoveredNode.project}</span>}
             </div>
           </>
         )}
       </div>
 
-      {/* Top-Left HUD */}
-      <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5 flex-wrap">
-        <div className="nv-panel px-2.5 py-1.5 rounded-lg text-[11px] font-mono text-cyan-300 border-cyan-500/35">
-          {activePreset.hudTag}
-        </div>
+      {/* Unified Non-Overlapping Top HUD Bar (wraps cleanly in Split Editor!) */}
+      <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
+        <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap">
+          <div className="nv-panel px-2.5 py-1.5 rounded-lg text-[11px] font-mono text-zinc-200">
+            {activePreset.hudTag}
+          </div>
 
-        <button
-          onClick={() => setAutoRotate((v) => !v)}
-          className={`nv-panel px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition duration-150 active:scale-[0.98] cursor-pointer ${
-            autoRotate ? 'text-cyan-300 border-cyan-500/40' : 'text-zinc-400 hover:text-zinc-100'
-          }`}
-          title="Toggle Auto-Rotate"
-        >
-          <Orbit className="size-3.5" />
-          <span>Orbit</span>
-        </button>
-
-        {/* 3-Mode Node Label Selector */}
-        <div className="nv-panel rounded-lg p-0.5 flex items-center text-[11px]" role="group" aria-label="Node label display mode">
-          <span className="px-1.5 text-zinc-500 flex items-center" title="Node Labels">
-            <Tag className="size-3" />
-          </span>
-          {(
-            [
-              { id: 'off', label: 'Off' },
-              { id: 'core', label: 'Core' },
-              { id: 'subnodes', label: 'Subnodes' },
-            ] as const
-          ).map((m) => (
-            <button
-              key={m.id}
-              onClick={() => setLabelMode(m.id)}
-              className={`px-2 py-1 rounded-md transition duration-150 cursor-pointer ${
-                labelMode === m.id
-                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
-                  : 'text-zinc-400 hover:text-zinc-100 border border-transparent'
-              }`}
-              title={
-                m.id === 'off'
-                  ? 'Show node names on hover only'
-                  : m.id === 'core'
-                    ? 'Show names of primary core hub nodes'
-                    : 'Show core and parent subnodes (excluding leaf nodes)'
-              }
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-
-        <button
-          onClick={() => setTourActive((v) => !v)}
-          className={`nv-panel px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition duration-150 active:scale-[0.98] cursor-pointer ${
-            tourActive ? 'text-cyan-200 border-cyan-400/60 bg-cyan-500/15' : 'text-zinc-400 hover:text-zinc-100'
-          }`}
-          title="Cinematic Tour"
-        >
-          <Video className="size-3.5" />
-          <span>Tour</span>
-        </button>
-
-        <div className="nv-panel rounded-lg flex items-center overflow-hidden">
           <button
-            onClick={() => threeRef.current?.zoomBy(0.78)}
-            aria-label="Zoom in 3D graph"
-            className="p-1.5 text-zinc-300 hover:text-cyan-200 hover:bg-zinc-800/70 transition duration-150 active:scale-[0.96] cursor-pointer"
-            title="Zoom In"
+            onClick={() => setAutoRotate((v) => !v)}
+            className={`nv-panel px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer ${
+              autoRotate ? 'bg-white/[0.12] text-zinc-100 border-white/20' : 'text-zinc-400 hover:text-zinc-100'
+            }`}
+            title="Toggle Auto-Rotate"
           >
-            <ZoomIn className="size-3.5" />
+            <Orbit className="size-3.5" />
+            <span>Orbit</span>
           </button>
-          <button
-            onClick={() => threeRef.current?.zoomBy(1.28)}
-            aria-label="Zoom out 3D graph"
-            className="p-1.5 text-zinc-300 hover:text-cyan-200 hover:bg-zinc-800/70 border-l border-zinc-800 transition duration-150 active:scale-[0.96] cursor-pointer"
-            title="Zoom Out"
-          >
-            <ZoomOut className="size-3.5" />
-          </button>
-          <button
-            onClick={handleResetCamera}
-            aria-label="Reset camera"
-            className="p-1.5 text-zinc-300 hover:text-cyan-200 hover:bg-zinc-800/70 border-l border-zinc-800 transition duration-150 active:scale-[0.96] cursor-pointer"
-            title="Reset Camera"
-          >
-            <RotateCcw className="size-3.5" />
-          </button>
-        </div>
 
-        <div className="relative">
-          <button
-            onClick={() => setShowBookmarksMenu((v) => !v)}
-            className="nv-panel px-2.5 py-1.5 rounded-lg text-xs text-zinc-300 hover:text-cyan-200 flex items-center gap-1.5 tabular-nums transition duration-150 active:scale-[0.98] cursor-pointer"
-          >
-            <Bookmark className="size-3.5" />
-            <span>Views ({bookmarks.length})</span>
-          </button>
-          {showBookmarksMenu && (
-            <div className="absolute left-0 mt-1.5 w-56 nv-panel rounded-lg p-2 shadow-xl z-30">
+          {/* 3-Mode Node Label Selector */}
+          <div className="nv-panel rounded-lg p-0.5 flex items-center text-[11px]" role="group" aria-label="Node label display mode">
+            <span className="px-1.5 text-zinc-500 flex items-center" title="Node Labels">
+              <Tag className="size-3" />
+            </span>
+            {(
+              [
+                { id: 'off', label: 'Off' },
+                { id: 'core', label: 'Core' },
+                { id: 'subnodes', label: 'Subnodes' },
+              ] as const
+            ).map((m) => (
               <button
-                onClick={handleSaveBookmark}
-                className="w-full text-left px-2.5 py-1.5 rounded-md text-xs bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 mb-1.5 cursor-pointer"
+                key={m.id}
+                onClick={() => setLabelMode(m.id)}
+                className={`px-2 py-1 rounded-md transition duration-100 ease-out cursor-pointer ${
+                  labelMode === m.id
+                    ? 'bg-white/[0.12] text-zinc-100 border border-white/15'
+                    : 'text-zinc-400 hover:text-zinc-100 border border-transparent'
+                }`}
+                title={
+                  m.id === 'off'
+                    ? 'Show node names on hover only'
+                    : m.id === 'core'
+                      ? 'Show names of primary core hub nodes'
+                      : 'Show core and parent subnodes (excluding leaf nodes)'
+                }
               >
-                + Save Camera View
+                {m.label}
               </button>
-              {bookmarks.length === 0 ? (
-                <div className="text-[11px] text-zinc-500 px-2 py-1">No saved views yet.</div>
-              ) : (
-                <div className="space-y-1 max-h-44 overflow-y-auto">
-                  {bookmarks.map((bm) => (
-                    <button
-                      key={bm.id}
-                      onClick={() => handleApplyBookmark(bm)}
-                      className="w-full text-left px-2 py-1.5 rounded text-xs text-zinc-300 hover:bg-zinc-800/70 flex justify-between items-center cursor-pointer"
-                    >
-                      <span className="truncate">{bm.name}</span>
-                      <span className="text-[10px] text-cyan-400 uppercase font-mono">{bm.style}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+            ))}
+          </div>
+
+          <button
+            onClick={() => setTourActive((v) => !v)}
+            className={`nv-panel px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer ${
+              tourActive ? 'bg-white/[0.12] text-zinc-100 border-white/20' : 'text-zinc-400 hover:text-zinc-100'
+            }`}
+            title="Cinematic Tour"
+          >
+            <Video className="size-3.5" />
+            <span>Tour</span>
+          </button>
+
+          <div className="nv-panel rounded-lg flex items-center overflow-hidden">
+            <button
+              onClick={() => threeRef.current?.zoomBy(0.78)}
+              aria-label="Zoom in 3D graph"
+              className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/[0.08] transition duration-100 active:scale-[0.96] cursor-pointer"
+              title="Zoom In"
+            >
+              <ZoomIn className="size-3.5" />
+            </button>
+            <button
+              onClick={() => threeRef.current?.zoomBy(1.28)}
+              aria-label="Zoom out 3D graph"
+              className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/[0.08] border-l border-white/[0.08] transition duration-100 active:scale-[0.96] cursor-pointer"
+              title="Zoom Out"
+            >
+              <ZoomOut className="size-3.5" />
+            </button>
+            <button
+              onClick={handleResetCamera}
+              aria-label="Reset camera"
+              className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/[0.08] border-l border-white/[0.08] transition duration-100 active:scale-[0.96] cursor-pointer"
+              title="Reset Camera"
+            >
+              <RotateCcw className="size-3.5" />
+            </button>
+          </div>
+
+          <div className="relative">
+            <button
+              onClick={() => setShowBookmarksMenu((v) => !v)}
+              className="nv-panel px-2.5 py-1.5 rounded-lg text-xs text-zinc-300 hover:text-white flex items-center gap-1.5 tabular-nums transition duration-100 active:scale-[0.97] cursor-pointer"
+            >
+              <Bookmark className="size-3.5" />
+              <span>Views ({bookmarks.length})</span>
+            </button>
+            {showBookmarksMenu && (
+              <div className="absolute left-0 mt-1.5 w-56 nv-panel rounded-lg p-2 shadow-xl z-30">
+                <button
+                  onClick={handleSaveBookmark}
+                  className="w-full text-left px-2.5 py-1.5 rounded-md text-xs bg-white/[0.08] text-zinc-100 hover:bg-white/[0.14] mb-1.5 cursor-pointer"
+                >
+                  + Save Camera View
+                </button>
+                {bookmarks.length === 0 ? (
+                  <div className="text-[11px] text-zinc-500 px-2 py-1">No saved views yet.</div>
+                ) : (
+                  <div className="space-y-1 max-h-44 overflow-y-auto">
+                    {bookmarks.map((bm) => (
+                      <button
+                        key={bm.id}
+                        onClick={() => handleApplyBookmark(bm)}
+                        className="w-full text-left px-2 py-1.5 rounded text-xs text-zinc-300 hover:bg-white/[0.08] flex justify-between items-center cursor-pointer"
+                      >
+                        <span className="truncate">{bm.name}</span>
+                        <span className="text-[10px] text-zinc-400 uppercase font-mono">{bm.style}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="nv-panel px-2.5 py-1 rounded-lg flex items-center gap-2 text-[11px] text-zinc-400 shrink-0">
+            <span>Size</span>
+            <input
+              type="range"
+              aria-label="Node star size"
+              min={0.6}
+              max={1.8}
+              step={0.1}
+              value={nodeScale}
+              onChange={(e) => setNodeScale(Number(e.target.value))}
+              className="w-16 accent-zinc-200"
+            />
+          </div>
         </div>
 
-        <div className="nv-panel px-2.5 py-1 rounded-lg flex items-center gap-2 text-[11px] text-zinc-400">
-          <span>Size</span>
+        {/* Time-Travel Playback (in same flex flow so it NEVER overlaps Left HUD in Split Editor) */}
+        <div className="pointer-events-auto nv-panel rounded-lg px-2.5 py-1.5 flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => {
+              if (timeProgress >= 100) setTimeProgress(10);
+              setTimePlaying((v) => !v);
+            }}
+            aria-label={timePlaying ? 'Pause timeline playback' : 'Play timeline playback'}
+            className="text-zinc-200 hover:text-white cursor-pointer"
+            title="Time-Travel Playback"
+          >
+            {timePlaying ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+          </button>
           <input
             type="range"
-            aria-label="Node star size"
-            min={0.6}
-            max={1.8}
-            step={0.1}
-            value={nodeScale}
-            onChange={(e) => setNodeScale(Number(e.target.value))}
-            className="w-16 accent-cyan-400"
+            aria-label="Memory timeline position"
+            min={5}
+            max={100}
+            value={timeProgress}
+            onChange={(e) => {
+              setTimePlaying(false);
+              setTimeProgress(Number(e.target.value));
+            }}
+            className="w-24 accent-zinc-200"
           />
+          <span className="text-[11px] font-mono tabular-nums text-zinc-300 w-16 text-right">{cutoffLabel}</span>
         </div>
       </div>
 
-      {/* Top-Right Time-Travel Playback */}
-      <div className="absolute top-3 right-3 z-20 nv-panel rounded-lg px-3 py-1.5 flex items-center gap-2.5">
-        <button
-          onClick={() => {
-            if (timeProgress >= 100) setTimeProgress(10);
-            setTimePlaying((v) => !v);
-          }}
-          aria-label={timePlaying ? 'Pause timeline playback' : 'Play timeline playback'}
-          className="text-cyan-300 hover:text-cyan-100 cursor-pointer"
-          title="Time-Travel Playback"
-        >
-          {timePlaying ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-        </button>
-        <input
-          type="range"
-          aria-label="Memory timeline position"
-          min={5}
-          max={100}
-          value={timeProgress}
-          onChange={(e) => {
-            setTimePlaying(false);
-            setTimeProgress(Number(e.target.value));
-          }}
-          className="w-28 accent-cyan-400"
-        />
-        <span className="text-[11px] font-mono tabular-nums text-zinc-300 w-18 text-right">{cutoffLabel}</span>
-      </div>
-
-      {/* Bottom-Center 8-Style Morphing Dock */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 nv-panel rounded-lg p-1 flex items-center gap-1 shadow-xl max-w-[95%] overflow-x-auto">
-        {STYLE_OPTIONS.map((opt) => {
-          const active = style === opt.id;
-          return (
-            <button
-              key={opt.id}
-              onClick={() => onStyleChange(opt.id)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition duration-150 active:scale-[0.98] whitespace-nowrap cursor-pointer ${
-                active
-                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50'
-                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/60 border border-transparent'
-              }`}
-            >
-              {opt.icon}
-              <span>{opt.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="pointer-events-none absolute bottom-1.5 right-3 text-[10px] font-mono tabular-nums text-zinc-500">
-        {visibleNodes.length} nodes / {visibleEdges.length} relations
+      {/* Bottom 7-Style Morphing Dock + Non-Overlapping Stats */}
+      <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-col items-center gap-1.5">
+        <div className="pointer-events-auto nv-panel rounded-lg p-1 flex items-center gap-0.5 shadow-xl max-w-full overflow-x-auto">
+          {STYLE_OPTIONS.map((opt) => {
+            const active = style === opt.id;
+            return (
+              <button
+                key={opt.id}
+                onClick={() => onStyleChange(opt.id)}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-white/[0.13] text-zinc-100 border border-white/15'
+                    : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] border border-transparent'
+                }`}
+              >
+                {opt.icon}
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="text-[10px] font-mono tabular-nums text-zinc-500">
+          {visibleNodes.length} nodes / {visibleEdges.length} relations
+        </div>
       </div>
     </div>
   );

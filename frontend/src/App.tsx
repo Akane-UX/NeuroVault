@@ -285,36 +285,32 @@ export function App() {
   }
 
   return (
-    <div className="h-dvh w-full flex flex-col bg-[#06080e] text-zinc-100 overflow-hidden">
+    <div className="h-dvh w-full flex flex-col bg-[#0a0b0f] text-zinc-100 overflow-hidden">
       {/* Top Bar */}
-      <header className="h-12 shrink-0 px-3 border-b border-zinc-800/90 bg-[#090c12] flex items-center justify-between gap-3 z-30">
+      <header className="h-12 shrink-0 px-3 border-b border-white/[0.08] bg-[#111318] flex items-center justify-between gap-3 z-30">
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => setSidebarOpen((v) => !v)}
             aria-label="Toggle file sidebar"
-            className="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 transition duration-150 active:scale-[0.96] cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-white/[0.07] text-zinc-400 hover:text-zinc-100 transition duration-100 ease-out active:scale-[0.97] cursor-pointer"
             title="Toggle Sidebar"
           >
             <PanelLeft className="size-4" />
           </button>
           <div className="flex items-center gap-2">
-            <div className="size-6 rounded-md bg-[#090d16] border border-cyan-500/40 flex items-center justify-center">
+            <div className="size-6 rounded-md bg-[#181b22] border border-white/10 flex items-center justify-center">
               <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
-                <circle cx="12" cy="12" r="7.5" fill="none" stroke="#22d3ee" strokeWidth="1.2" strokeDasharray="3 2" opacity="0.75" />
-                <path d="M12 6.5 L13.4 10.6 L17.5 12 L13.4 13.4 L12 17.5 L10.6 13.4 L6.5 12 L10.6 10.6 Z" fill="#22d3ee" />
-                <circle cx="12" cy="12" r="1.4" fill="#f8fafc" />
+                <circle cx="12" cy="12" r="7.5" fill="none" stroke="#a1a1aa" strokeWidth="1.2" strokeDasharray="3 2" opacity="0.65" />
+                <path d="M12 6.8 L13.3 10.7 L17.2 12 L13.3 13.3 L12 17.2 L10.7 13.3 L6.8 12 L10.7 10.7 Z" fill="#f4f4f5" />
+                <circle cx="12" cy="12" r="1.2" fill="#181b22" />
               </svg>
             </div>
             <span className="text-sm font-semibold text-zinc-100">NeuroVault</span>
-            <span
-              className={`size-2 rounded-full ${liveConnected ? 'bg-cyan-400' : 'bg-zinc-600'}`}
-              title={liveConnected ? 'Live file watcher connected' : 'Watcher offline'}
-            />
           </div>
         </div>
 
         {/* Center View Switcher */}
-        <nav className="flex items-center gap-1 bg-zinc-900/90 p-1 rounded-lg border border-zinc-800">
+        <nav className="flex items-center gap-0.5 bg-white/[0.04] p-0.5 rounded-lg border border-white/[0.08]">
           <NavBtn active={viewMode === 'universe'} onClick={() => setViewMode('universe')} icon={<Orbit className="size-3.5" />} label="3D Universe" />
           <NavBtn active={viewMode === 'split'} onClick={() => setViewMode('split')} icon={<Columns2 className="size-3.5" />} label="Split Editor" />
           <NavBtn active={viewMode === 'projects'} onClick={() => setViewMode('projects')} icon={<FolderKanban className="size-3.5" />} label="Projects" />
@@ -328,19 +324,19 @@ export function App() {
               setQuickOpen(true);
               setQuickQuery('');
             }}
-            className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-xs flex items-center gap-1.5 transition duration-150 active:scale-[0.98] cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-300 text-xs flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer"
           >
             <Search className="size-3.5 text-zinc-400" />
             <span className="hidden sm:inline">Search</span>
-            <kbd className="text-[10px] px-1 rounded bg-zinc-800 text-zinc-400 font-mono">Ctrl+K</kbd>
+            <kbd className="text-[10px] px-1 rounded bg-white/[0.06] text-zinc-400 font-mono">Ctrl+K</kbd>
           </button>
 
           <button
             onClick={() => setTerminalOpen((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-1.5 transition duration-150 active:scale-[0.98] cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer ${
               terminalOpen
-                ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-200'
-                : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800 text-zinc-300'
+                ? 'bg-white/[0.12] border-white/20 text-zinc-100'
+                : 'bg-white/[0.05] hover:bg-white/[0.09] border-white/[0.08] text-zinc-300'
             }`}
             title="Toggle Fish Terminal (Ctrl+`)"
           >
@@ -592,8 +588,8 @@ export function App() {
             className="nv-panel rounded-lg w-full max-w-2xl p-5 space-y-3 border-zinc-700 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-cyan-300 text-sm font-semibold">
-                <Sparkles className="size-4" />
+              <div className="flex items-center gap-2 text-zinc-100 text-sm font-semibold">
+                <Sparkles className="size-4 text-zinc-400" />
                 <span className="truncate">AI Context Pack: {contextPackModal.nodeId}</span>
               </div>
               <button
@@ -604,7 +600,7 @@ export function App() {
                 <X className="size-4" />
               </button>
             </div>
-            <pre className="max-h-96 overflow-auto text-xs font-mono bg-zinc-950 p-3.5 rounded-lg border border-zinc-800 text-zinc-200 whitespace-pre-wrap">
+            <pre className="max-h-96 overflow-auto text-xs font-mono bg-zinc-950 p-3.5 rounded-lg border border-white/10 text-zinc-200 whitespace-pre-wrap">
               {contextPackModal.content}
             </pre>
             <div className="flex justify-end gap-2">
@@ -613,7 +609,7 @@ export function App() {
                   navigator.clipboard?.writeText(contextPackModal.content);
                   showToast('Context pack copied to clipboard');
                 }}
-                className="px-4 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-zinc-950 font-semibold text-xs flex items-center gap-1.5 transition duration-150 active:scale-[0.98] cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer"
               >
                 <Copy className="size-3.5" />
                 <span>Copy Context</span>
@@ -625,7 +621,7 @@ export function App() {
 
       {/* Toast */}
       {toast && (
-        <div className="fixed bottom-16 right-5 z-50 nv-panel px-3.5 py-2 rounded-lg border-cyan-500/40 text-xs text-cyan-100 shadow-xl">
+        <div className="fixed bottom-16 right-5 z-50 nv-panel px-3.5 py-2 rounded-lg border-white/15 text-xs text-zinc-100 shadow-xl">
           {toast}
         </div>
       )}
@@ -641,9 +637,9 @@ const NavBtn: React.FC<{ active: boolean; onClick: () => void; icon: React.React
 }) => (
   <button
     onClick={onClick}
-    className={`px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition duration-150 active:scale-[0.98] cursor-pointer whitespace-nowrap ${
+    className={`px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer whitespace-nowrap ${
       active
-        ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
+        ? 'bg-white/[0.12] text-zinc-100 border border-white/15'
         : 'text-zinc-400 hover:text-zinc-100 border border-transparent'
     }`}
   >
