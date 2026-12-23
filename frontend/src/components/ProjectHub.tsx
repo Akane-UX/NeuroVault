@@ -54,40 +54,41 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
   };
 
   return (
-    <div className="h-full overflow-y-auto p-6 bg-[#06080f] space-y-6">
+    <div className="h-full overflow-y-auto p-6 bg-[#0a0b0f] text-zinc-100 space-y-5">
       {/* Active Context Banner */}
-      <div className="nv-glass rounded-2xl p-4 border-cyan-500/30 flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1 min-w-0">
-          <div className="flex items-center gap-2 text-cyan-300 text-xs font-semibold uppercase tracking-wider">
-            <Zap className="w-4 h-4" />
-            <span>Active AI Context (`Active_Context.md`)</span>
+          <div className="flex items-center gap-1.5 text-zinc-400 text-[11px] font-medium">
+            <Zap className="size-3.5 text-zinc-400" />
+            <span>Active Context</span>
+            <span className="font-mono text-zinc-500">Active_Context.md</span>
           </div>
-          <div className="text-sm font-semibold text-white truncate">
+          <div className="text-sm font-semibold text-zinc-100 truncate">
             {activeContext.activeProject || 'No Active Project'}
           </div>
-          <p className="text-xs text-slate-400 line-clamp-2">{activeContext.status}</p>
+          <p className="text-xs text-zinc-400 line-clamp-2">{activeContext.status}</p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 bg-white/[0.04] p-0.5 rounded-lg border border-white/[0.08]">
           <button
             onClick={() => setTab('projects')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition cursor-pointer ${
               tab === 'projects'
-                ? 'bg-white/[0.12] text-zinc-100 border border-white/15'
-                : 'bg-white/[0.04] text-zinc-400 hover:text-zinc-200 border border-transparent'
+                ? 'bg-white/[0.12] text-zinc-100'
+                : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             Projects ({projects.length})
           </button>
           <button
             onClick={() => setTab('kanban')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition cursor-pointer ${
               tab === 'kanban'
-                ? 'bg-white/[0.12] text-zinc-100 border border-white/15'
-                : 'bg-white/[0.04] text-zinc-400 hover:text-zinc-200 border border-transparent'
+                ? 'bg-white/[0.12] text-zinc-100'
+                : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            Kanban Tasks ({tasks.length})
+            Tasks ({tasks.length})
           </button>
         </div>
       </div>
@@ -100,27 +101,29 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
             return (
               <div
                 key={p.nodeId}
-                className="nv-glass rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-cyan-500/40 transition"
+                className="rounded-xl bg-[#111318] border border-white/[0.08] hover:border-white/[0.18] p-4 flex flex-col justify-between gap-3 transition"
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <FolderGit2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <h3 className="text-sm font-semibold text-slate-100 truncate">{p.name}</h3>
+                      <FolderGit2 className="size-4 text-zinc-400 shrink-0" />
+                      <h3 className="text-sm font-semibold text-zinc-100 truncate">{p.name}</h3>
                     </div>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-cyan-300 border border-slate-700 shrink-0 max-w-28 truncate">
-                      {p.status}
-                    </span>
+                    {p.status && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/[0.05] text-zinc-300 border border-white/[0.08] shrink-0 max-w-28 truncate">
+                        {p.status}
+                      </span>
+                    )}
                   </div>
 
-                  <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">{p.description}</p>
+                  <p className="text-xs text-zinc-400 line-clamp-2 leading-relaxed">{p.description}</p>
 
                   {p.techStack && p.techStack.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-1">
+                    <div className="flex flex-wrap gap-1 pt-0.5">
                       {p.techStack.map((t, idx) => (
                         <span
                           key={idx}
-                          className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900/90 border border-slate-800 text-slate-300"
+                          className="text-[10px] px-1.5 py-0.5 rounded bg-[#0a0b0f] border border-white/[0.07] text-zinc-400"
                         >
                           {t}
                         </span>
@@ -130,25 +133,25 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
 
                   {p.taskTotal > 0 && (
                     <div className="pt-1">
-                      <div className="flex justify-between text-[10px] text-slate-400 mb-1">
+                      <div className="flex justify-between text-[10px] font-mono text-zinc-500 mb-1">
                         <span>Tasks</span>
-                        <span>
+                        <span className="tabular-nums">
                           {p.taskDone}/{p.taskTotal} ({pct}%)
                         </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                        <div className="h-full bg-cyan-400 rounded-full" style={{ width: `${pct}%` }} />
+                      <div className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
+                        <div className="h-full bg-zinc-200 rounded-full" style={{ width: `${pct}%` }} />
                       </div>
                     </div>
                   )}
                 </div>
 
-                <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-1.5">
-                  <span className="text-[11px] text-slate-500">{p.logCount} logs</span>
+                <div className="pt-2.5 border-t border-white/[0.07] flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-mono text-zinc-500">{p.logCount} logs</span>
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => onUpdateActiveContext(p.id, `Active focus set via NeuroVault`)}
-                      className="px-2 py-1 rounded-lg bg-slate-800/80 hover:bg-amber-500/20 text-slate-300 hover:text-amber-200 text-[11px] cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.07] text-zinc-300 hover:text-zinc-100 text-[11px] transition cursor-pointer"
                       title="Set as Active_Context Project"
                     >
                       Set Active
@@ -156,7 +159,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                     <button
                       onClick={() => setLogModalProject(p.id)}
                       aria-label={`Create session log for ${p.name}`}
-                      className="p-1.5 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 cursor-pointer"
+                      className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 hover:text-zinc-100 transition cursor-pointer"
                       title="Create Session Log"
                     >
                       <Plus className="size-3.5" />
@@ -165,7 +168,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                       <button
                         onClick={() => onOpenTerminalInDir(p.directory)}
                         aria-label={`Open terminal in ${p.directory}`}
-                        className="p-1.5 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 text-zinc-200 cursor-pointer"
+                        className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 hover:text-zinc-100 transition cursor-pointer"
                         title={`Open Terminal in ${p.directory}`}
                       >
                         <Terminal className="size-3.5" />
@@ -173,7 +176,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                     )}
                     <button
                       onClick={() => onFocusProject3D(p.nodeId)}
-                      className="px-2 py-1 rounded-lg bg-white/[0.1] hover:bg-white/[0.16] text-zinc-100 text-[11px] flex items-center gap-1 cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-white/[0.1] hover:bg-white/[0.16] text-zinc-100 text-[11px] flex items-center gap-1 transition cursor-pointer"
                     >
                       <Crosshair className="size-3" />
                       <span>3D</span>
@@ -190,11 +193,11 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
       {tab === 'kanban' && (
         <div className="space-y-4">
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-400">Filter Project:</span>
+            <span className="text-xs text-zinc-400">Project</span>
             <select
               value={selectedProjectFilter}
               onChange={(e) => setSelectedProjectFilter(e.target.value)}
-              className="rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1 text-xs text-slate-100"
+              className="rounded-lg bg-[#111318] border border-white/[0.1] px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-white/25"
             >
               <option value="ALL">All Projects ({tasks.length})</option>
               {projects.map((p) => (
@@ -207,48 +210,50 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Todo Column */}
-            <div className="nv-glass rounded-2xl p-4 space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-amber-300 uppercase tracking-wider">
+            <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-4 space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-semibold text-zinc-200">
                 <span>To Do</span>
-                <span>{todoTasks.length}</span>
+                <span className="font-mono text-zinc-500 tabular-nums">{todoTasks.length}</span>
               </div>
               <div className="space-y-2 max-h-[55vh] overflow-y-auto">
                 {todoTasks.map((t) => (
                   <div
                     key={t.id}
                     onClick={() => onToggleTask(t.nodePath, t.lineNumber, true)}
-                    className="p-3 rounded-xl bg-slate-900/70 hover:bg-slate-800/80 border border-slate-800 flex items-start gap-2.5 cursor-pointer transition"
+                    className="p-3 rounded-lg bg-[#0a0b0f] hover:bg-white/[0.05] border border-white/[0.07] flex items-start gap-2.5 cursor-pointer transition"
                   >
-                    <Circle className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                    <Circle className="size-4 text-zinc-500 shrink-0 mt-0.5" />
                     <div className="min-w-0">
-                      <div className="text-xs text-slate-100">{t.text}</div>
-                      <div className="text-[10px] text-slate-500 mt-1 truncate">
+                      <div className="text-xs text-zinc-200">{t.text}</div>
+                      <div className="text-[10px] font-mono text-zinc-500 mt-1 truncate">
                         {t.project || 'Vault'} · {t.nodeTitle}
                       </div>
                     </div>
                   </div>
                 ))}
-                {todoTasks.length === 0 && <div className="text-xs text-slate-500">All tasks completed!</div>}
+                {todoTasks.length === 0 && (
+                  <div className="text-xs text-zinc-500">All tasks completed.</div>
+                )}
               </div>
             </div>
 
             {/* Done Column */}
-            <div className="nv-glass rounded-2xl p-4 space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-emerald-300 uppercase tracking-wider">
+            <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-4 space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-semibold text-zinc-300">
                 <span>Done</span>
-                <span>{doneTasks.length}</span>
+                <span className="font-mono text-zinc-500 tabular-nums">{doneTasks.length}</span>
               </div>
               <div className="space-y-2 max-h-[55vh] overflow-y-auto">
                 {doneTasks.map((t) => (
                   <div
                     key={t.id}
                     onClick={() => onToggleTask(t.nodePath, t.lineNumber, false)}
-                    className="p-3 rounded-xl bg-slate-900/40 hover:bg-slate-800/60 border border-slate-800/60 flex items-start gap-2.5 cursor-pointer transition"
+                    className="p-3 rounded-lg bg-[#0a0b0f]/70 hover:bg-white/[0.04] border border-white/[0.06] flex items-start gap-2.5 cursor-pointer transition"
                   >
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="size-4 text-zinc-400 shrink-0 mt-0.5" />
                     <div className="min-w-0">
-                      <div className="text-xs text-slate-400 line-through">{t.text}</div>
-                      <div className="text-[10px] text-slate-500 mt-1 truncate">
+                      <div className="text-xs text-zinc-500 line-through">{t.text}</div>
+                      <div className="text-[10px] font-mono text-zinc-600 mt-1 truncate">
                         {t.project || 'Vault'} · {t.nodeTitle}
                       </div>
                     </div>
@@ -262,32 +267,40 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
 
       {/* Session Log Creator Modal */}
       {logModalProject && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="nv-glass rounded-2xl p-5 w-full max-w-md space-y-3 border-cyan-500/40">
-            <h3 className="text-sm font-semibold text-zinc-100">New Session Log: {logModalProject}</h3>
+        <div
+          onClick={() => setLogModalProject(null)}
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="rounded-xl bg-[#111318] border border-white/[0.14] p-5 w-full max-w-md space-y-3 shadow-2xl"
+          >
+            <h3 className="text-sm font-semibold text-zinc-100">
+              New Session Log: {logModalProject}
+            </h3>
             <input
               value={logTopic}
               onChange={(e) => setLogTopic(e.target.value)}
-              placeholder="Topic (e.g. 3D_Brain_Shader_Upgrade)"
-              className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-100"
+              placeholder="Topic (e.g. Canvas_Editor_Update)"
+              className="w-full rounded-lg bg-[#0a0b0f] border border-white/[0.1] px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-white/25"
             />
             <textarea
               rows={4}
               value={logSummary}
               onChange={(e) => setLogSummary(e.target.value)}
               placeholder="Session summary..."
-              className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-100"
+              className="w-full rounded-lg bg-[#0a0b0f] border border-white/[0.1] px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-white/25"
             />
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setLogModalProject(null)}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-zinc-300 text-xs transition cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 onClick={handleCreateLog}
-                className="px-3 py-1.5 rounded-lg bg-cyan-500 text-slate-950 font-semibold text-xs cursor-pointer"
+                className="px-3.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs transition cursor-pointer"
               >
                 Create Log
               </button>
