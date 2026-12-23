@@ -1476,8 +1476,8 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
 
       {/* Bottom-Left Unified Seamless Pill Category Buttons (No Scrollbar, Smooth Expand Right) */}
       <div
-        style={{ left: `${leftHudOffset + 12}px` }}
-        className="pointer-events-none absolute bottom-3 z-20 flex flex-col items-start gap-2 transition-[left] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        style={{ left: `${leftHudOffset + 12}px`, right: `calc(${rightHudOffset} + 12px)` }}
+        className="pointer-events-none absolute bottom-3 z-20 flex flex-col items-start gap-2 overflow-hidden transition-[left,right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
       >
         {(
           [

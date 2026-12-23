@@ -203,7 +203,7 @@ export function App() {
     return graph.nodes.find((n) => n.id === selectedNodeId) || null;
   }, [graph, selectedNodeId]);
 
-  const inspectorOpen = Boolean(selectedNode || selectedEdge);
+  const inspectorOpen = viewMode === 'universe' && Boolean(selectedNode || selectedEdge);
 
   useEffect(() => {
     if (selectedNode || selectedEdge) {
@@ -406,7 +406,7 @@ export function App() {
           {(viewMode === 'universe' || viewMode === 'split') && (
             <div
               aria-hidden={viewMode !== 'split'}
-              className={`absolute top-0 right-0 bottom-0 w-1/2 min-w-[340px] z-20 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              className={`absolute top-0 right-0 bottom-0 w-1/2 min-w-[340px] z-30 shadow-2xl transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 viewMode === 'split'
                   ? 'translate-x-0 opacity-100 pointer-events-auto'
                   : 'translate-x-full opacity-0 pointer-events-none'
