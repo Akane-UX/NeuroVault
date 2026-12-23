@@ -112,6 +112,16 @@ export function App() {
     return () => ws.close();
   }, [wsBase]);
 
+  const handleClearFocusAndExitEditor = useCallback(() => {
+    setSelectedNodeId(null);
+    setSelectedEdge(null);
+    setHighlightedPath([]);
+    setViewMode((cur) => (cur === 'split' ? 'universe' : cur));
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '-' || e.key === '=' || e.key === '0')) {
@@ -126,8 +136,12 @@ export function App() {
         e.preventDefault();
         setTerminalOpen((v) => !v);
       } else if (e.key === 'Escape') {
-        setQuickOpen(false);
-        setContextPackModal(null);
+        if (quickOpen || contextPackModal) {
+          setQuickOpen(false);
+          setContextPackModal(null);
+        } else {
+          handleClearFocusAndExitEditor();
+        }
       }
     };
     const onWheel = (e: WheelEvent) => {
@@ -149,7 +163,7 @@ export function App() {
       window.removeEventListener('gesturestart', onGesture);
       window.removeEventListener('gesturechange', onGesture);
     };
-  }, []);
+  }, [quickOpen, contextPackModal, handleClearFocusAndExitEditor]);
 
   const filteredNodes = useMemo(() => {
     if (!graph) return [];
@@ -348,47 +362,58 @@ export function App() {
 
       {/* Middle Workspace */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {sidebarOpen && (
-          <FileSidebar
-            vaultPath={graph.vaultPath}
-            vaultName={graph.vaultName}
-            fileTree={graph.fileTree}
-            projects={graph.projects}
-            selectedNodeId={selectedNodeId}
-            activeTypeFilter={activeTypeFilter}
-            activeProjectFilter={activeProjectFilter}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            onTypeFilterChange={setActiveTypeFilter}
-            onProjectFilterChange={setActiveProjectFilter}
-            onSelectNode={(id) => {
-              handleSelectNode(id);
-              setFocusRequest({ nodeId: id, nonce: Date.now() });
-            }}
-            onOpenVault={async (path) => {
-              try {
-                const next = await api.openVault(path);
-                setGraph(next);
-                setTerminalCwd(next.vaultPath);
-                setSelectedNodeId(null);
-                setSelectedEdge(null);
-                showToast(`Opened vault: ${next.vaultName}`);
-              } catch (e) {
-                showToast(e instanceof Error ? e.message : 'Failed to open vault');
-              }
-            }}
-            onCreateNote={async (relPath) => {
-              const title = relPath.replace(/\.md$/, '').split('/').pop() || 'Note';
-              const template = `# ${title}\n\nDescription of this memory node.\n\n---\n**Backlinks**: [[00_Memory_Index]] | [[Active_Context]]\n`;
-              await api.saveNote(relPath, template);
-              setEditorPath(relPath);
-              setEditorInitialContent(template);
-              setEditorVersion((v) => v + 1);
-              setViewMode('split');
-              showToast(`Created ${relPath}`);
-            }}
-          />
-        )}
+        {/* Animated Collapsible Left Sidebar */}
+        <div
+          className={`shrink-0 h-full overflow-hidden transition-[width,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            sidebarOpen ? 'w-64 opacity-100' : 'w-0 opacity-0 pointer-events-none'
+          }`}
+        >
+          <div
+            className={`w-64 h-full transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              sidebarOpen ? 'translate-x-0' : '-translate-x-3'
+            }`}
+          >
+            <FileSidebar
+              vaultPath={graph.vaultPath}
+              vaultName={graph.vaultName}
+              fileTree={graph.fileTree}
+              projects={graph.projects}
+              selectedNodeId={selectedNodeId}
+              activeTypeFilter={activeTypeFilter}
+              activeProjectFilter={activeProjectFilter}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onTypeFilterChange={setActiveTypeFilter}
+              onProjectFilterChange={setActiveProjectFilter}
+              onSelectNode={(id) => {
+                handleSelectNode(id);
+                setFocusRequest({ nodeId: id, nonce: Date.now() });
+              }}
+              onOpenVault={async (path) => {
+                try {
+                  const next = await api.openVault(path);
+                  setGraph(next);
+                  setTerminalCwd(next.vaultPath);
+                  setSelectedNodeId(null);
+                  setSelectedEdge(null);
+                  showToast(`Opened vault: ${next.vaultName}`);
+                } catch (e) {
+                  showToast(e instanceof Error ? e.message : 'Failed to open vault');
+                }
+              }}
+              onCreateNote={async (relPath) => {
+                const title = relPath.replace(/\.md$/, '').split('/').pop() || 'Note';
+                const template = `# ${title}\n\nDescription of this memory node.\n\n---\n**Backlinks**: [[00_Memory_Index]] | [[Active_Context]]\n`;
+                await api.saveNote(relPath, template);
+                setEditorPath(relPath);
+                setEditorInitialContent(template);
+                setEditorVersion((v) => v + 1);
+                setViewMode('split');
+                showToast(`Created ${relPath}`);
+              }}
+            />
+          </div>
+        </div>
 
         <main className="flex-1 flex min-w-0 min-h-0 relative overflow-hidden">
           {(viewMode === 'universe' || viewMode === 'split') && (
@@ -402,6 +427,7 @@ export function App() {
                 selectedEdgeId={selectedEdge?.id || null}
                 onSelectNode={handleSelectNode}
                 onSelectEdge={handleSelectEdge}
+                onBackgroundClick={handleClearFocusAndExitEditor}
                 focusRequest={focusRequest}
                 highlightedPath={highlightedPath}
                 pulseNodeIds={pulseNodeIds}
@@ -520,18 +546,23 @@ export function App() {
         onChangeCwd={setTerminalCwd}
       />
 
-      {/* Quick Switcher (Ctrl+K) */}
-      {quickOpen && (
+      {/* Animated Quick Switcher Searchbar (Ctrl+K) */}
+      <div
+        onClick={() => setQuickOpen(false)}
+        aria-hidden={!quickOpen}
+        className={`fixed inset-0 z-50 bg-black/65 flex items-start justify-center pt-20 p-4 transition-opacity duration-180 ease-out ${
+          quickOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+      >
         <div
-          onClick={() => setQuickOpen(false)}
-          className="fixed inset-0 z-50 bg-black/70 flex items-start justify-center pt-20 p-4"
+          onClick={(e) => e.stopPropagation()}
+          className={`nv-panel rounded-xl w-full max-w-lg overflow-hidden border-white/15 shadow-2xl transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            quickOpen ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.96] -translate-y-2'
+          }`}
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="nv-panel rounded-lg w-full max-w-lg overflow-hidden border-zinc-700 shadow-2xl"
-          >
-            <div className="px-4 py-3 border-b border-zinc-800 flex items-center gap-2">
-              <Search className="size-4 text-cyan-400" />
+          <div className="px-4 py-3 border-b border-white/[0.08] flex items-center gap-2">
+            <Search className="size-4 text-zinc-400" />
+            {quickOpen && (
               <input
                 value={quickQuery}
                 onChange={(e) => setQuickQuery(e.target.value)}
@@ -539,43 +570,43 @@ export function App() {
                 className="flex-1 bg-transparent text-sm text-zinc-100 focus:outline-none"
                 autoFocus
               />
+            )}
+            <button
+              onClick={() => setQuickOpen(false)}
+              aria-label="Close quick switcher"
+              className="text-zinc-400 hover:text-zinc-100 cursor-pointer"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+          <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+            {quickResults.map((n) => (
               <button
-                onClick={() => setQuickOpen(false)}
-                aria-label="Close quick switcher"
-                className="text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                key={n.id}
+                onClick={() => {
+                  handleFocusNode3D(n.id);
+                  setQuickOpen(false);
+                }}
+                className="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.08] flex items-center justify-between gap-3 cursor-pointer"
               >
-                <X className="size-4" />
-              </button>
-            </div>
-            <div className="max-h-80 overflow-y-auto p-2 space-y-1">
-              {quickResults.map((n) => (
-                <button
-                  key={n.id}
-                  onClick={() => {
-                    handleFocusNode3D(n.id);
-                    setQuickOpen(false);
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-zinc-100 truncate">{n.title}</div>
+                  <div className="text-[11px] text-zinc-400 truncate">{n.description}</div>
+                </div>
+                <span
+                  className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded shrink-0"
+                  style={{
+                    backgroundColor: `${NODE_TYPE_COLORS[n.type] || '#94a3b8'}22`,
+                    color: NODE_TYPE_COLORS[n.type] || '#cbd5e1',
                   }}
-                  className="w-full text-left px-3 py-2 rounded-md hover:bg-zinc-800/80 flex items-center justify-between gap-3 cursor-pointer"
                 >
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-zinc-100 truncate">{n.title}</div>
-                    <div className="text-[11px] text-zinc-400 truncate">{n.description}</div>
-                  </div>
-                  <span
-                    className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded shrink-0"
-                    style={{
-                      backgroundColor: `${NODE_TYPE_COLORS[n.type] || '#94a3b8'}22`,
-                      color: NODE_TYPE_COLORS[n.type] || '#cbd5e1',
-                    }}
-                  >
-                    {n.type}
-                  </span>
-                </button>
-              ))}
-            </div>
+                  {n.type}
+                </span>
+              </button>
+            ))}
           </div>
         </div>
-      )}
+      </div>
 
       {/* AI Context Pack Modal */}
       {contextPackModal && (

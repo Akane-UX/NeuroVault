@@ -44,6 +44,7 @@ interface Universe3DProps {
   selectedEdgeId: string | null;
   onSelectNode: (id: string | null) => void;
   onSelectEdge: (edge: MemoryEdge | null) => void;
+  onBackgroundClick: () => void;
   focusRequest: { nodeId: string; nonce: number } | null;
   highlightedPath: string[];
   pulseNodeIds: string[];
@@ -191,6 +192,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
   selectedEdgeId,
   onSelectNode,
   onSelectEdge,
+  onBackgroundClick,
   focusRequest,
   highlightedPath,
   pulseNodeIds,
@@ -798,7 +800,11 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       if (bestEdge) {
         onSelectNode(null);
         onSelectEdge(bestEdge);
+        return;
       }
+
+      // Clicked empty 3D background: clear focus and exit split editor
+      onBackgroundClick();
     };
 
     const onDblClick = (ev: MouseEvent) => {
@@ -1398,83 +1404,82 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         </div>
       </div>
 
-      {/* Bottom-Left Round Category Buttons Expanding Horizontally to the Right */}
-      <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-col items-start gap-2">
-        {/* Cosmic / Antariksa Row */}
-        <div className="pointer-events-auto flex items-center gap-1.5 max-w-full">
-          <button
-            onClick={() => setOpenCategory((cur) => (cur === 'cosmic' ? null : 'cosmic'))}
-            aria-label="Cosmic and space topologies"
-            title="Antariksa (Space Phenomena)"
-            className={`size-9 rounded-full nv-panel shrink-0 flex items-center justify-center transition duration-100 ease-out active:scale-[0.95] cursor-pointer ${
-              openCategory === 'cosmic' || activePreset.category === 'cosmic'
-                ? 'bg-white/[0.14] border-white/25 text-zinc-100'
-                : 'text-zinc-400 hover:text-zinc-100'
-            }`}
-          >
-            <Orbit className="size-4" />
-          </button>
+      {/* Bottom-Left Unified Seamless Pill Category Buttons (No Scrollbar, Smooth Expand Right) */}
+      <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex flex-col items-start gap-2">
+        {(
+          [
+            {
+              id: 'cosmic' as const,
+              title: 'Antariksa (Space Phenomena)',
+              aria: 'Cosmic and space topologies',
+              icon: <Orbit className="size-4" />,
+              items: COSMIC_STYLES,
+            },
+            {
+              id: 'geometric' as const,
+              title: 'Geometri & Organik',
+              aria: 'Geometric and organic topologies',
+              icon: <Box className="size-4" />,
+              items: GEOMETRIC_STYLES,
+            },
+          ] as const
+        ).map((cat) => {
+          const isOpen = openCategory === cat.id;
+          const isCatActive = activePreset.category === cat.id;
+          return (
+            <div
+              key={cat.id}
+              className={`pointer-events-auto nv-panel rounded-full h-9 inline-flex items-center transition-[background-color,border-color] duration-200 ease-out ${
+                isOpen || isCatActive ? 'border-white/20' : 'border-white/10'
+              }`}
+            >
+              <button
+                onClick={() => setOpenCategory((cur) => (cur === cat.id ? null : cat.id))}
+                aria-label={cat.aria}
+                aria-expanded={isOpen}
+                title={cat.title}
+                className={`size-9 rounded-full shrink-0 flex items-center justify-center transition duration-100 ease-out active:scale-[0.94] cursor-pointer ${
+                  isOpen || isCatActive ? 'text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                {cat.icon}
+              </button>
 
-          {openCategory === 'cosmic' && (
-            <div className="nv-panel rounded-full px-1.5 py-1 flex items-center gap-0.5 overflow-x-auto max-w-[calc(100%-3rem)]">
-              {COSMIC_STYLES.map((opt) => {
-                const active = style === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    onClick={() => onStyleChange(opt.id)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-white/[0.15] text-zinc-100 border border-white/20'
-                        : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] border border-transparent'
+              <div
+                className={`grid transition-[grid-template-columns,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  isOpen ? 'grid-cols-[1fr] opacity-100' : 'grid-cols-[0fr] opacity-0 pointer-events-none'
+                }`}
+              >
+                <div className="overflow-hidden flex items-center">
+                  <div
+                    className={`flex items-center gap-0.5 pr-1.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      isOpen ? 'translate-x-0' : '-translate-x-2'
                     }`}
                   >
-                    {opt.icon}
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
+                    {cat.items.map((opt) => {
+                      const active = style === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          onClick={() => onStyleChange(opt.id)}
+                          tabIndex={isOpen ? 0 : -1}
+                          className={`px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] whitespace-nowrap cursor-pointer ${
+                            active
+                              ? 'bg-white/[0.14] text-zinc-100'
+                              : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          {opt.icon}
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
             </div>
-          )}
-        </div>
-
-        {/* Geometric / Organic Row */}
-        <div className="pointer-events-auto flex items-center gap-1.5 max-w-full">
-          <button
-            onClick={() => setOpenCategory((cur) => (cur === 'geometric' ? null : 'geometric'))}
-            aria-label="Geometric and organic topologies"
-            title="Geometri & Organik"
-            className={`size-9 rounded-full nv-panel shrink-0 flex items-center justify-center transition duration-100 ease-out active:scale-[0.95] cursor-pointer ${
-              openCategory === 'geometric' || activePreset.category === 'geometric'
-                ? 'bg-white/[0.14] border-white/25 text-zinc-100'
-                : 'text-zinc-400 hover:text-zinc-100'
-            }`}
-          >
-            <Box className="size-4" />
-          </button>
-
-          {openCategory === 'geometric' && (
-            <div className="nv-panel rounded-full px-1.5 py-1 flex items-center gap-0.5 overflow-x-auto max-w-[calc(100%-3rem)]">
-              {GEOMETRIC_STYLES.map((opt) => {
-                const active = style === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    onClick={() => onStyleChange(opt.id)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-white/[0.15] text-zinc-100 border border-white/20'
-                        : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] border border-transparent'
-                    }`}
-                  >
-                    {opt.icon}
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+          );
+        })}
       </div>
 
       <div className="pointer-events-none absolute bottom-3 right-3 z-10 text-[10px] font-mono tabular-nums text-zinc-500">
