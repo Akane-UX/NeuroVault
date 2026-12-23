@@ -1,6 +1,10 @@
-.PHONY: build frontend test install clean
+.PHONY: wasm build frontend test install clean
 
-frontend:
+wasm:
+	cd rust/neurovault-layout-wasm && cargo build --target wasm32-unknown-unknown --release
+	install -Dm644 rust/neurovault-layout-wasm/target/wasm32-unknown-unknown/release/neurovault_layout_wasm.wasm frontend/public/layout_engine.wasm
+
+frontend: wasm
 	cd frontend && npm run build
 
 build: frontend

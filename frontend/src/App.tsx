@@ -372,110 +372,55 @@ export function App() {
         </div>
       </header>
 
-      {/* Middle Workspace */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Animated Collapsible Left Sidebar */}
-        <div
-          className={`shrink-0 h-full overflow-hidden transition-[width,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            sidebarOpen ? 'w-64 opacity-100' : 'w-0 opacity-0 pointer-events-none'
-          }`}
-        >
-          <div
-            className={`w-64 h-full transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              sidebarOpen ? 'translate-x-0' : '-translate-x-3'
-            }`}
-          >
-            <FileSidebar
-              vaultPath={graph.vaultPath}
-              vaultName={graph.vaultName}
-              fileTree={graph.fileTree}
-              projects={graph.projects}
-              selectedNodeId={selectedNodeId}
-              activeTypeFilter={activeTypeFilter}
-              activeProjectFilter={activeProjectFilter}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              onTypeFilterChange={setActiveTypeFilter}
-              onProjectFilterChange={setActiveProjectFilter}
-              onSelectNode={(id) => {
-                handleSelectNode(id);
-                setFocusRequest({ nodeId: id, nonce: Date.now() });
-              }}
-              onOpenVault={async (path) => {
-                try {
-                  const next = await api.openVault(path);
-                  setGraph(next);
-                  setTerminalCwd(next.vaultPath);
-                  setSelectedNodeId(null);
-                  setSelectedEdge(null);
-                  showToast(`Opened vault: ${next.vaultName}`);
-                } catch (e) {
-                  showToast(e instanceof Error ? e.message : 'Failed to open vault');
-                }
-              }}
-              onCreateNote={async (relPath) => {
-                const title = relPath.replace(/\.md$/, '').split('/').pop() || 'Note';
-                const template = `# ${title}\n\nDescription of this memory node.\n\n---\n**Backlinks**: [[00_Memory_Index]] | [[Active_Context]]\n`;
-                await api.saveNote(relPath, template);
-                setEditorPath(relPath);
-                setEditorInitialContent(template);
-                setEditorVersion((v) => v + 1);
-                setViewMode('split');
-                showToast(`Created ${relPath}`);
-              }}
-            />
-          </div>
-        </div>
-
-        <main className="flex-1 flex min-w-0 min-h-0 relative overflow-hidden">
+      {/* Middle Workspace: Full-bleed stage + zero-resize GPU-composited overlay panels */}
+      <div className="flex-1 relative min-h-0 overflow-hidden">
+        <main className="w-full h-full relative overflow-hidden">
           {(viewMode === 'universe' || viewMode === 'split') && (
-            <>
-              <div className="flex-1 min-w-0 h-full">
-                <Universe3D
-                  nodes={filteredNodes}
-                  edges={filteredEdges}
-                  style={graphStyle}
-                  onStyleChange={setGraphStyle}
-                  selectedNodeId={selectedNodeId}
-                  selectedEdgeId={selectedEdge?.id || null}
-                  onSelectNode={handleSelectNode}
-                  onSelectEdge={handleSelectEdge}
-                  onBackgroundClick={handleClearFocusAndExitEditor}
-                  focusRequest={focusRequest}
-                  highlightedPath={highlightedPath}
-                  pulseNodeIds={pulseNodeIds}
-                  bookmarks={graph.bookmarks || []}
-                  onSaveBookmarks={handleSaveBookmarks}
-                />
-              </div>
+            <div className="w-full h-full">
+              <Universe3D
+                nodes={filteredNodes}
+                edges={filteredEdges}
+                style={graphStyle}
+                onStyleChange={setGraphStyle}
+                selectedNodeId={selectedNodeId}
+                selectedEdgeId={selectedEdge?.id || null}
+                onSelectNode={handleSelectNode}
+                onSelectEdge={handleSelectEdge}
+                onBackgroundClick={handleClearFocusAndExitEditor}
+                focusRequest={focusRequest}
+                highlightedPath={highlightedPath}
+                pulseNodeIds={pulseNodeIds}
+                bookmarks={graph.bookmarks || []}
+                onSaveBookmarks={handleSaveBookmarks}
+                leftHudOffset={sidebarOpen ? 256 : 0}
+                rightHudOffset={viewMode === 'split' ? '50%' : inspectorOpen ? '21rem' : '0px'}
+              />
+            </div>
+          )}
 
-              {/* Smoothly Animated Split Markdown Editor Pane */}
-              <div
-                aria-hidden={viewMode !== 'split'}
-                className={`shrink-0 h-full overflow-hidden transition-[width,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  viewMode === 'split' ? 'w-1/2 opacity-100' : 'w-0 opacity-0 pointer-events-none'
-                }`}
-              >
-                <div
-                  className={`w-full h-full min-w-[320px] transition-transform duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    viewMode === 'split' ? 'translate-x-0' : 'translate-x-4'
-                  }`}
-                >
-                  <MarkdownEditor
-                    notePath={editorPath}
-                    initialContent={editorInitialContent}
-                    contentVersion={editorVersion}
-                    allNodes={graph.nodes}
-                    onSave={handleSaveEditorNote}
-                    onNavigateWikilink={handleNavigateWikilink}
-                  />
-                </div>
-              </div>
-            </>
+          {/* Zero-Resize GPU-Composited Split Markdown Editor Overlay */}
+          {(viewMode === 'universe' || viewMode === 'split') && (
+            <div
+              aria-hidden={viewMode !== 'split'}
+              className={`absolute top-0 right-0 bottom-0 w-1/2 min-w-[340px] z-20 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                viewMode === 'split'
+                  ? 'translate-x-0 opacity-100 pointer-events-auto'
+                  : 'translate-x-full opacity-0 pointer-events-none'
+              }`}
+            >
+              <MarkdownEditor
+                notePath={editorPath}
+                initialContent={editorInitialContent}
+                contentVersion={editorVersion}
+                allNodes={graph.nodes}
+                onSave={handleSaveEditorNote}
+                onNavigateWikilink={handleNavigateWikilink}
+              />
+            </div>
           )}
 
           {viewMode === 'projects' && (
-            <div className="w-full h-full">
+            <div className={`w-full h-full transition-[padding] duration-200 ${sidebarOpen ? 'pl-64' : 'pl-0'}`}>
               <ProjectHub
                 projects={graph.projects}
                 tasks={graph.tasks}
@@ -505,7 +450,7 @@ export function App() {
           )}
 
           {viewMode === 'analytics' && (
-            <div className="w-full h-full">
+            <div className={`w-full h-full transition-[padding] duration-200 ${sidebarOpen ? 'pl-64' : 'pl-0'}`}>
               <AnalyticsPanel
                 analytics={graph.analytics}
                 nodes={graph.nodes}
@@ -522,55 +467,101 @@ export function App() {
           )}
         </main>
 
-        {/* Smoothly Animated Right Node / Relation Inspector Drawer */}
+        {/* Zero-Resize GPU-Composited Left File Sidebar Overlay */}
         <div
-          aria-hidden={!inspectorOpen}
-          className={`shrink-0 h-full overflow-hidden transition-[width,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            inspectorOpen ? 'w-84 opacity-100' : 'w-0 opacity-0 pointer-events-none'
+          aria-hidden={!sidebarOpen}
+          className={`absolute top-0 left-0 bottom-0 w-64 z-30 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            sidebarOpen
+              ? 'translate-x-0 opacity-100 pointer-events-auto'
+              : '-translate-x-full opacity-0 pointer-events-none'
           }`}
         >
-          <div
-            className={`w-84 h-full transition-transform duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              inspectorOpen ? 'translate-x-0' : 'translate-x-4'
-            }`}
-          >
-            <InspectorDrawer
-              node={selectedNode || lastInspector.node}
-              edge={selectedNode ? null : selectedEdge || lastInspector.edge}
-              allNodes={graph.nodes}
-              allEdges={graph.edges}
-              onClose={() => {
+          <FileSidebar
+            vaultPath={graph.vaultPath}
+            vaultName={graph.vaultName}
+            fileTree={graph.fileTree}
+            projects={graph.projects}
+            selectedNodeId={selectedNodeId}
+            activeTypeFilter={activeTypeFilter}
+            activeProjectFilter={activeProjectFilter}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            onTypeFilterChange={setActiveTypeFilter}
+            onProjectFilterChange={setActiveProjectFilter}
+            onSelectNode={(id) => {
+              handleSelectNode(id);
+              setFocusRequest({ nodeId: id, nonce: Date.now() });
+            }}
+            onOpenVault={async (path) => {
+              try {
+                const next = await api.openVault(path);
+                setGraph(next);
+                setTerminalCwd(next.vaultPath);
                 setSelectedNodeId(null);
                 setSelectedEdge(null);
-              }}
-              onSelectNode={handleSelectNode}
-              onSelectEdge={(e) => {
-                setSelectedEdge(e);
-                setSelectedNodeId(null);
-              }}
-              onFocusNode={handleFocusNode3D}
-              onOpenEditor={openNoteInEditor}
-              onSaveNodeMeta={async (payload) => {
-                const next = await api.updateNodeMeta(payload);
-                setGraph(next);
-                showToast('Updated node description');
-              }}
-              onSaveRelation={async (payload) => {
-                const next = await api.upsertRelation(payload);
-                setGraph(next);
-                const updated = next.edges.find((e) => e.source === payload.source && e.target === payload.target);
-                if (updated && selectedEdge) setSelectedEdge(updated);
-                showToast('Saved relation description');
-              }}
-              onDeleteRelation={async (source, target) => {
-                const next = await api.deleteRelation(source, target);
-                setGraph(next);
-                setSelectedEdge(null);
-                showToast('Removed custom relation');
-              }}
-              onOpenContextPack={handleOpenContextPack}
-            />
-          </div>
+                showToast(`Opened vault: ${next.vaultName}`);
+              } catch (e) {
+                showToast(e instanceof Error ? e.message : 'Failed to open vault');
+              }
+            }}
+            onCreateNote={async (relPath) => {
+              const title = relPath.replace(/\.md$/, '').split('/').pop() || 'Note';
+              const template = `# ${title}\n\nDescription of this memory node.\n\n---\n**Backlinks**: [[00_Memory_Index]] | [[Active_Context]]\n`;
+              await api.saveNote(relPath, template);
+              setEditorPath(relPath);
+              setEditorInitialContent(template);
+              setEditorVersion((v) => v + 1);
+              setViewMode('split');
+              showToast(`Created ${relPath}`);
+            }}
+          />
+        </div>
+
+        {/* Zero-Resize GPU-Composited Right Node / Relation Inspector Overlay */}
+        <div
+          aria-hidden={!inspectorOpen}
+          className={`absolute top-0 right-0 bottom-0 w-84 z-30 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            inspectorOpen
+              ? 'translate-x-0 opacity-100 pointer-events-auto'
+              : 'translate-x-full opacity-0 pointer-events-none'
+          }`}
+        >
+          <InspectorDrawer
+            node={selectedNode || lastInspector.node}
+            edge={selectedNode ? null : selectedEdge || lastInspector.edge}
+            allNodes={graph.nodes}
+            allEdges={graph.edges}
+            onClose={() => {
+              setSelectedNodeId(null);
+              setSelectedEdge(null);
+            }}
+            onSelectNode={handleSelectNode}
+            onSelectEdge={(e) => {
+              setSelectedEdge(e);
+              setSelectedNodeId(null);
+            }}
+            onFocusNode={handleFocusNode3D}
+            onOpenEditor={openNoteInEditor}
+            onSaveNodeMeta={async (payload) => {
+              const next = await api.updateNodeMeta(payload);
+              setGraph(next);
+              showToast('Updated node description');
+            }}
+            onSaveRelation={async (payload) => {
+              const next = await api.upsertRelation(payload);
+              setGraph(next);
+              const updated = next.edges.find((e) => e.source === payload.source && e.target === payload.target);
+              if (updated && selectedEdge) setSelectedEdge(updated);
+              showToast('Saved relation description');
+            }}
+            onDeleteRelation={async (source, target) => {
+              const next = await api.deleteRelation(source, target);
+              setGraph(next);
+              setSelectedEdge(null);
+              showToast('Removed custom relation');
+            }}
+            onOpenContextPack={handleOpenContextPack}
+          />
         </div>
       </div>
 

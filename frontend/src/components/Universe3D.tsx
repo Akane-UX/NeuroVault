@@ -50,6 +50,8 @@ interface Universe3DProps {
   pulseNodeIds: string[];
   bookmarks: CameraBookmark[];
   onSaveBookmarks: (bms: CameraBookmark[]) => void;
+  leftHudOffset?: number;
+  rightHudOffset?: string;
 }
 
 type LabelMode = 'off' | 'core' | 'subnodes';
@@ -198,6 +200,8 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
   pulseNodeIds,
   bookmarks,
   onSaveBookmarks,
+  leftHudOffset = 0,
+  rightHudOffset = '0px',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
@@ -881,13 +885,18 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     renderer.domElement.addEventListener('click', onClick);
     renderer.domElement.addEventListener('dblclick', onDblClick);
 
+    let resizeTimer = 0;
     const ro = new ResizeObserver(() => {
       if (!container) return;
-      const w = Math.max(1, container.clientWidth);
-      const h = Math.max(1, container.clientHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        if (!container) return;
+        const w = Math.max(1, container.clientWidth);
+        const h = Math.max(1, container.clientHeight);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }, 60);
     });
     ro.observe(container);
 
@@ -1176,6 +1185,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
 
     return () => {
       cancelAnimationFrame(animId);
+      window.clearTimeout(resizeTimer);
       ro.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('wheel', onWheel, { capture: true });
@@ -1292,8 +1302,11 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         )}
       </div>
 
-      {/* Unified Non-Overlapping Top HUD Bar (wraps cleanly in Split Editor!) */}
-      <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
+      {/* Unified Non-Overlapping Top HUD Bar (tracks overlay offsets without resizing WebGL!) */}
+      <div
+        style={{ left: `${leftHudOffset + 12}px`, right: `calc(${rightHudOffset} + 12px)` }}
+        className="pointer-events-none absolute top-3 z-20 flex flex-wrap items-center justify-between gap-2 transition-[left,right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      >
         <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap">
           <div className="nv-panel px-2.5 py-1.5 rounded-lg text-[11px] font-mono text-zinc-200">
             {activePreset.hudTag}
@@ -1462,7 +1475,10 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       </div>
 
       {/* Bottom-Left Unified Seamless Pill Category Buttons (No Scrollbar, Smooth Expand Right) */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex flex-col items-start gap-2">
+      <div
+        style={{ left: `${leftHudOffset + 12}px` }}
+        className="pointer-events-none absolute bottom-3 z-20 flex flex-col items-start gap-2 transition-[left] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      >
         {(
           [
             {
@@ -1539,7 +1555,10 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         })}
       </div>
 
-      <div className="pointer-events-none absolute bottom-3 right-3 z-10 text-[10px] font-mono tabular-nums text-zinc-500">
+      <div
+        style={{ right: `calc(${rightHudOffset} + 12px)` }}
+        className="pointer-events-none absolute bottom-3 z-10 text-[10px] font-mono tabular-nums text-zinc-500 transition-[right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      >
         {visibleNodes.length} nodes / {visibleEdges.length} relations
       </div>
     </div>

@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import type { GraphStyle, MemoryEdge, MemoryNode } from '../types';
+import { initLayoutWasm, solveForce3DWasm } from './wasmLayout';
+
+// Kick off background WASM instantiation on module load
+initLayoutWasm();
 
 function hashString(str: string): number {
   let h = 2166136261;
@@ -131,6 +135,27 @@ function layoutForce3D(nodes: MemoryNode[], edges: MemoryEdge[]): Map<string, TH
   }
 
   const iterations = n > 300 ? 60 : 90;
+
+  // Fast path: execute in compiled Rust WASM (linear memory Float32Array, zero GC pause)
+  const packedPos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    packedPos[i * 3] = px[i];
+    packedPos[i * 3 + 1] = py[i];
+    packedPos[i * 3 + 2] = pz[i];
+  }
+  const packedEdges = new Uint32Array(edgePairs.length * 2);
+  for (let i = 0; i < edgePairs.length; i++) {
+    packedEdges[i * 2] = edgePairs[i][0];
+    packedEdges[i * 2 + 1] = edgePairs[i][1];
+  }
+  if (solveForce3DWasm(packedPos, degree, packedEdges, iterations)) {
+    const out = new Map<string, THREE.Vector3>();
+    for (let i = 0; i < n; i++) {
+      out.set(nodes[i].id, new THREE.Vector3(packedPos[i * 3], packedPos[i * 3 + 1], packedPos[i * 3 + 2]));
+    }
+    return out;
+  }
+
   const repulsion = 140;
   const springLen = 16;
   const springK = 0.018;
