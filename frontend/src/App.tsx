@@ -120,15 +120,29 @@ export function App() {
     return () => ws.close();
   }, [wsBase]);
 
-  const handleClearFocusAndExitEditor = useCallback(() => {
-    setSelectedNodeId(null);
-    setSelectedEdge(null);
-    setHighlightedPath([]);
-    setViewMode((cur) => (cur === 'split' ? 'universe' : cur));
+  const handleCloseEditorToDetail = useCallback(() => {
+    setViewMode('universe');
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
   }, []);
+
+  const handleClearFocusAndExitEditor = useCallback(() => {
+    if (viewMode === 'split') {
+      // Returning from edit mode goes back to the node's detail tab without losing selection
+      setViewMode('universe');
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      return;
+    }
+    setSelectedNodeId(null);
+    setSelectedEdge(null);
+    setHighlightedPath([]);
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }, [viewMode]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -419,6 +433,7 @@ export function App() {
                 allNodes={graph.nodes}
                 onSave={handleSaveEditorNote}
                 onNavigateWikilink={handleNavigateWikilink}
+                onClose={handleCloseEditorToDetail}
               />
             </div>
           )}

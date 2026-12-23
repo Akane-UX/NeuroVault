@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Columns2, Eye, FileCode2, Save } from 'lucide-react';
+import { Columns2, Eye, FileCode2, Save, X } from 'lucide-react';
 import type { MemoryNode } from '../types';
 
 interface MarkdownEditorProps {
@@ -9,6 +9,7 @@ interface MarkdownEditorProps {
   allNodes: MemoryNode[];
   onSave: (path: string, content: string) => Promise<void>;
   onNavigateWikilink: (target: string) => void;
+  onClose?: () => void;
 }
 
 const PREVIEW_LINE_CAP = 320;
@@ -20,6 +21,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   allNodes,
   onSave,
   onNavigateWikilink,
+  onClose,
 }) => {
   // Local isolated editing state so typing NEVER re-renders App, Universe3D, or FileSidebar!
   const [content, setContent] = useState(initialContent);
@@ -180,6 +182,17 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
             <Save className="size-3.5" />
             <span>{saving ? 'Saving' : 'Save'}</span>
           </button>
+
+          {onClose && (
+            <button
+              onClick={onClose}
+              aria-label="Close editor and return to node details"
+              title="Back to Node Details (Esc)"
+              className="p-1 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.07] transition cursor-pointer"
+            >
+              <X className="size-4" />
+            </button>
+          )}
         </div>
       </div>
 
