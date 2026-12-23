@@ -4,7 +4,6 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   Atom,
   Bookmark,
-  Box,
   Brain,
   Compass,
   Dna,
@@ -19,9 +18,7 @@ import {
   Radio,
   RotateCcw,
   Sparkles,
-  Tag,
   Torus,
-  Video,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -52,6 +49,9 @@ interface Universe3DProps {
   onSaveBookmarks: (bms: CameraBookmark[]) => void;
   leftHudOffset?: number;
   rightHudOffset?: string;
+  cinemaMode?: boolean;
+  tourActiveExternal?: boolean;
+  onTourChange?: (active: boolean) => void;
 }
 
 type LabelMode = 'off' | 'core' | 'subnodes';
@@ -67,8 +67,13 @@ interface StyleOption {
 }
 
 const STYLE_OPTIONS: StyleOption[] = [
-  // Cosmic / Space Phenomena
-  { id: 'galaxy', label: 'Galaxy', hudTag: 'Spiral Galaxy', category: 'cosmic', camPos: [0, 78, 118], icon: <Sparkles className="size-3.5" /> },
+  // Primary Reference Modes + Cosmic / Space Phenomena
+  { id: 'blackhole', label: 'Black Hole', hudTag: 'Gargantua Singularity', category: 'cosmic', camPos: [0, 12, 134], icon: <Orbit className="size-3.5" /> },
+  { id: 'galaxy', label: 'Galaxy', hudTag: 'Spiral Galaxy', category: 'cosmic', camPos: [0, 62, 118], icon: <Sparkles className="size-3.5" /> },
+  { id: 'nebula', label: 'Nebula Brain', hudTag: 'Nebula Clusters', category: 'cosmic', camPos: [0, 26, 136], icon: <Flame className="size-3.5" /> },
+  { id: 'aicore', label: 'AI Core', hudTag: 'Neural Core', category: 'geometric', camPos: [0, 10, 116], icon: <Globe className="size-3.5" /> },
+  { id: 'anatomy', label: 'Anatomy', hudTag: 'Cortical Anatomy', category: 'geometric', camPos: [44, 6, 112], icon: <Brain className="size-3.5" /> },
+  { id: 'matrix', label: 'Matrix', hudTag: 'Structured Matrix', category: 'geometric', camPos: [0, 0, 150], icon: <Grid3x3 className="size-3.5" /> },
   { id: 'orrery', label: 'Orrery', hudTag: 'Planetary System', category: 'cosmic', camPos: [0, 76, 138], icon: <Atom className="size-3.5" /> },
   { id: 'pulsar', label: 'Pulsar', hudTag: 'Bipolar Pulsar', category: 'cosmic', camPos: [62, 24, 132], icon: <Radio className="size-3.5" /> },
   { id: 'cosmicweb', label: 'Cosmic Web', hudTag: 'Cosmic Filaments', category: 'cosmic', camPos: [28, 42, 152], icon: <Network className="size-3.5" /> },
@@ -84,6 +89,28 @@ const STYLE_OPTIONS: StyleOption[] = [
   { id: 'torus', label: 'Torus', hudTag: 'Magnetic Torus', category: 'geometric', camPos: [0, 56, 136], icon: <Torus className="size-3.5" /> },
   { id: 'lattice', label: 'Lattice', hudTag: 'Quantum Lattice', category: 'geometric', camPos: [76, 62, 118], icon: <Grid3x3 className="size-3.5" /> },
 ];
+
+const NEBULA_PALETTE = [
+  '#6ee7b7',
+  '#67e8f9',
+  '#f9a8d4',
+  '#c4b5fd',
+  '#fde047',
+  '#93c5fd',
+  '#fda4af',
+  '#86efac',
+  '#fdba74',
+  '#a5b4fc',
+];
+
+function hashFolderIndex(name: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) {
+    h ^= name.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % NEBULA_PALETTE.length;
+}
 
 const COSMIC_STYLES = STYLE_OPTIONS.filter((s) => s.category === 'cosmic');
 const GEOMETRIC_STYLES = STYLE_OPTIONS.filter((s) => s.category === 'geometric');
@@ -202,6 +229,9 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
   onSaveBookmarks,
   leftHudOffset = 0,
   rightHudOffset = '0px',
+  cinemaMode = false,
+  tourActiveExternal,
+  onTourChange,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
@@ -209,11 +239,11 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
 
   const [autoRotate, setAutoRotate] = useState(true);
   const [labelMode, setLabelMode] = useState<LabelMode>('off');
-  const [nodeScale, setNodeScale] = useState(1.0);
-  const [tourActive, setTourActive] = useState(false);
+  const nodeScale = 1.0;
+  const tourActive = tourActiveExternal ?? false;
+  void onTourChange;
   const [hoveredNode, setHoveredNode] = useState<MemoryNode | null>(null);
   const [showBookmarksMenu, setShowBookmarksMenu] = useState(false);
-  const [openCategory, setOpenCategory] = useState<StyleCategory | null>('cosmic');
 
   const [timeProgress, setTimeProgress] = useState(100);
   const [timePlaying, setTimePlaying] = useState(false);
@@ -526,7 +556,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     const dpr = 1;
     renderer.setPixelRatio(dpr);
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.setClearColor(0x06080e, 1);
+    renderer.setClearColor(0x020204, 1);
     renderer.domElement.style.touchAction = 'none';
     renderer.domElement.style.display = 'block';
     container.appendChild(renderer.domElement);
@@ -602,6 +632,129 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
 
     // Style-specific ambient geometry
     const ambientProps: Record<string, THREE.Object3D> = {};
+
+    // 1. Gargantua Black Hole (Event Horizon + Golden-White Photon Halo + Accretion Beam + Orbit Rings)
+    const bhGroup = new THREE.Group();
+    const horizonSphere = new THREE.Mesh(
+      new THREE.SphereGeometry(14.2, 32, 24),
+      new THREE.MeshBasicMaterial({ color: 0x000000 })
+    );
+    const photonRing = new THREE.Mesh(
+      new THREE.RingGeometry(14.3, 21.5, 64),
+      new THREE.MeshBasicMaterial({
+        color: 0xffdf9a,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const outerHalo = new THREE.Mesh(
+      new THREE.RingGeometry(19.5, 31.0, 64),
+      new THREE.MeshBasicMaterial({
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const accretionDisk = new THREE.Mesh(
+      new THREE.RingGeometry(14.4, 98, 72),
+      new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    accretionDisk.rotation.x = Math.PI / 2;
+    const innerDisk = new THREE.Mesh(
+      new THREE.RingGeometry(14.3, 44, 64),
+      new THREE.MeshBasicMaterial({
+        color: 0xfffbeb,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    innerDisk.rotation.x = Math.PI / 2;
+    const orbitArc1 = new THREE.Mesh(
+      new THREE.TorusGeometry(58, 0.14, 8, 96),
+      new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.16 })
+    );
+    orbitArc1.rotation.set(1.15, 0.4, 0.2);
+    const orbitArc2 = new THREE.Mesh(
+      new THREE.TorusGeometry(76, 0.12, 8, 96),
+      new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.11 })
+    );
+    orbitArc2.rotation.set(0.65, -0.55, 0.4);
+    bhGroup.add(horizonSphere, photonRing, outerHalo, accretionDisk, innerDisk, orbitArc1, orbitArc2);
+    bhGroup.visible = style === 'blackhole';
+    scene.add(bhGroup);
+    ambientProps.blackhole = bhGroup;
+
+    // 2. Galaxy Luminous Core & Concentric Ring Guides
+    const galaxyGroup = new THREE.Group();
+    const galCore = new THREE.Mesh(
+      new THREE.SphereGeometry(4.2, 20, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    const galGlow = new THREE.Mesh(
+      new THREE.RingGeometry(4.2, 13.5, 48),
+      new THREE.MeshBasicMaterial({
+        color: 0xe2e8f0,
+        transparent: true,
+        opacity: 0.32,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    galGlow.rotation.x = Math.PI / 2;
+    galaxyGroup.add(galCore, galGlow);
+    for (const r of [24, 44, 66, 90]) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.12, 6, 96),
+        new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.13 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      galaxyGroup.add(ring);
+    }
+    galaxyGroup.visible = style === 'galaxy';
+    scene.add(galaxyGroup);
+    ambientProps.galaxy = galaxyGroup;
+
+    // 3. AI Core Geodesic Sphere Shell + Concentric Floor Rings
+    const aiCoreGroup = new THREE.Group();
+    const coreWire = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(36.5, 3),
+      new THREE.MeshBasicMaterial({ color: 0xe4e4e7, wireframe: true, transparent: true, opacity: 0.08 })
+    );
+    const coreEquat = new THREE.Mesh(
+      new THREE.TorusGeometry(37.2, 0.14, 8, 96),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18 })
+    );
+    coreEquat.rotation.x = Math.PI / 2;
+    aiCoreGroup.add(coreWire, coreEquat);
+    for (const r of [16, 26, 36, 46]) {
+      const floorRing = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.1, 6, 80),
+        new THREE.MeshBasicMaterial({ color: 0xa1a1aa, transparent: true, opacity: 0.14 })
+      );
+      floorRing.rotation.x = Math.PI / 2;
+      floorRing.position.y = -40;
+      aiCoreGroup.add(floorRing);
+    }
+    aiCoreGroup.visible = style === 'aicore';
+    scene.add(aiCoreGroup);
+    ambientProps.aicore = aiCoreGroup;
 
     const sphereGrid = new THREE.Mesh(
       new THREE.SphereGeometry(48, 24, 16),
@@ -935,6 +1088,16 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         }
       }
 
+      // Keep Black Hole photon ring facing the camera (gravitational lensing effect)
+      if (ambientProps.blackhole && ambientProps.blackhole.visible) {
+        const bhChildren = ambientProps.blackhole.children;
+        if (bhChildren[1]) bhChildren[1].lookAt(camera.position);
+        if (bhChildren[2]) bhChildren[2].lookAt(camera.position);
+      }
+      if (ambientProps.galaxy && ambientProps.galaxy.visible) {
+        ambientProps.galaxy.rotation.y += 0.0008;
+      }
+
       stars.rotation.y += 0.00018;
 
       const curNodes = st.nodes;
@@ -1010,7 +1173,20 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
             sArr[i] = sz;
             stArr[i] = nState;
 
-            tmpColor.set(NODE_TYPE_COLORS[n.type] || NODE_TYPE_COLORS.note);
+            if (st.style === 'blackhole') {
+              tmpColor.set(deg > 6 ? '#fffbeb' : deg > 2 ? '#fde68a' : '#fed7aa');
+            } else if (st.style === 'galaxy') {
+              tmpColor.set(deg > 6 ? '#ffffff' : deg > 2 ? '#e2e8f0' : '#cbd5e1');
+            } else if (st.style === 'nebula') {
+              const folder = n.project || (n.path.includes('/') ? n.path.split('/')[0] : 'Root');
+              tmpColor.set(NEBULA_PALETTE[hashFolderIndex(folder)]);
+            } else if (st.style === 'anatomy') {
+              tmpColor.set(deg > 5 ? '#e0f2fe' : deg > 2 ? '#67e8f9' : '#38bdf8');
+            } else if (st.style === 'aicore') {
+              tmpColor.set(deg > 6 ? '#fef08a' : '#e4e4e7');
+            } else {
+              tmpColor.set(NODE_TYPE_COLORS[n.type] || NODE_TYPE_COLORS.note);
+            }
             if (st.pathSet.has(n.id)) {
               tmpColor.set('#facc15');
             } else if (pulseSet?.has(n.id)) {
@@ -1242,7 +1418,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
   const cutoffLabel = timeProgress >= 100 ? 'Live' : new Date(cutoffTime).toISOString().slice(0, 10);
 
   return (
-    <div className="relative w-full h-full overflow-hidden select-none bg-[#06080e]">
+    <div className="relative w-full h-full overflow-hidden select-none bg-[#020204]">
       <div ref={containerRef} className="w-full h-full" />
 
       {/* Direct-DOM Projected Labels (Zero React re-renders during animation) */}
@@ -1302,76 +1478,80 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         )}
       </div>
 
-      {/* Unified Non-Overlapping Top HUD Bar (tracks overlay offsets without resizing WebGL!) */}
-      <div
-        style={{ left: `${leftHudOffset + 12}px`, right: `calc(${rightHudOffset} + 12px)` }}
-        className="pointer-events-none absolute top-3 z-20 flex flex-wrap items-center justify-between gap-2 transition-[left,right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-      >
-        <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap">
-          <div className="nv-panel px-2.5 py-1.5 rounded-lg text-[11px] font-mono text-zinc-200">
-            {activePreset.hudTag}
-          </div>
+      {/* Cinema Mode Hint (matches reference frame) */}
+      {cinemaMode && (
+        <div className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 z-20 text-[11px] font-mono text-zinc-400/80 tracking-wide">
+          Cinema Mode — press C or Esc to show UI
+        </div>
+      )}
 
-          <button
-            onClick={() => setAutoRotate((v) => !v)}
-            className={`nv-panel px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer ${
-              autoRotate ? 'bg-white/[0.12] text-zinc-100 border-white/20' : 'text-zinc-400 hover:text-zinc-100'
-            }`}
-            title="Toggle Auto-Rotate"
-          >
-            <Orbit className="size-3.5" />
-            <span>Orbit</span>
-          </button>
+      {/* Cortical Regions Legend (Anatomy mode, matches reference) */}
+      {!cinemaMode && style === 'anatomy' && (
+        <div
+          style={{ left: `${leftHudOffset + 16}px` }}
+          className="pointer-events-none absolute bottom-4 z-20 text-[10px] font-mono space-y-0.5 text-zinc-400 transition-[left] duration-200"
+        >
+          <div className="text-[9px] tracking-widest uppercase text-zinc-500 mb-1">CORTICAL REGIONS</div>
+          <div><span className="text-cyan-300">·</span> Frontal · AI &amp; Concepts</div>
+          <div><span className="text-sky-300">·</span> Parietal · Architecture &amp; Specs</div>
+          <div><span className="text-teal-300">·</span> Temporal · Session Logs</div>
+          <div><span className="text-indigo-300">·</span> Occipital · Projects</div>
+          <div><span className="text-blue-300">·</span> Cerebellum · Knowledge Index</div>
+          <div><span className="text-emerald-300">·</span> Brainstem · Memory Core</div>
+        </div>
+      )}
 
-          {/* 3-Mode Node Label Selector */}
-          <div className="nv-panel rounded-lg p-0.5 flex items-center text-[11px]" role="group" aria-label="Node label display mode">
-            <span className="px-1.5 text-zinc-500 flex items-center" title="Node Labels">
-              <Tag className="size-3" />
+      {/* Minimal Floating Bottom Dock Controls (Hidden in Cinema & AI Core modes) */}
+      {!cinemaMode && style !== 'aicore' && (
+        <div
+          style={{ left: `${leftHudOffset + 12}px`, right: `calc(${rightHudOffset} + 12px)` }}
+          className="pointer-events-none absolute bottom-3.5 z-20 flex flex-wrap items-center justify-center gap-2 transition-[left,right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        >
+          <div className="pointer-events-auto flex items-center gap-1 px-2 py-1 rounded-full bg-[#090a0e]/95 border border-white/[0.1] shadow-2xl text-[11px]">
+            <span className="px-2 py-0.5 rounded-full bg-white/[0.08] font-mono text-[10px] text-zinc-200">
+              {activePreset.label}
             </span>
+
+            <button
+              onClick={() => setAutoRotate((v) => !v)}
+              className={`px-2 py-0.5 rounded-full text-[11px] flex items-center gap-1 transition cursor-pointer ${
+                autoRotate ? 'bg-white/[0.12] text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+              title="Toggle Auto-Rotate"
+            >
+              <Orbit className="size-3" />
+              <span className="hidden sm:inline">Orbit</span>
+            </button>
+
+            <div className="h-3.5 w-px bg-white/[0.08] mx-0.5" />
+
             {(
               [
                 { id: 'off', label: 'Off' },
                 { id: 'core', label: 'Core' },
-                { id: 'subnodes', label: 'Subnodes' },
+                { id: 'subnodes', label: 'Sub' },
               ] as const
             ).map((m) => (
               <button
                 key={m.id}
                 onClick={() => setLabelMode(m.id)}
-                className={`px-2 py-1 rounded-md transition duration-100 ease-out cursor-pointer ${
+                className={`px-2 py-0.5 rounded-full text-[10.5px] transition cursor-pointer ${
                   labelMode === m.id
-                    ? 'bg-white/[0.12] text-zinc-100 border border-white/15'
-                    : 'text-zinc-400 hover:text-zinc-100 border border-transparent'
+                    ? 'bg-zinc-100 text-zinc-950 font-medium'
+                    : 'text-zinc-400 hover:text-zinc-100'
                 }`}
-                title={
-                  m.id === 'off'
-                    ? 'Show node names on hover only'
-                    : m.id === 'core'
-                      ? 'Show names of primary core hub nodes'
-                      : 'Show core and parent subnodes (excluding leaf nodes)'
-                }
+                title={`Labels: ${m.label}`}
               >
                 {m.label}
               </button>
             ))}
-          </div>
 
-          <button
-            onClick={() => setTourActive((v) => !v)}
-            className={`nv-panel px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer ${
-              tourActive ? 'bg-white/[0.12] text-zinc-100 border-white/20' : 'text-zinc-400 hover:text-zinc-100'
-            }`}
-            title="Cinematic Tour"
-          >
-            <Video className="size-3.5" />
-            <span>Tour</span>
-          </button>
+            <div className="h-3.5 w-px bg-white/[0.08] mx-0.5" />
 
-          <div className="nv-panel rounded-lg flex items-center overflow-hidden">
             <button
               onClick={() => threeRef.current?.zoomBy(0.78)}
               aria-label="Zoom in 3D graph"
-              className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/[0.08] transition duration-100 active:scale-[0.96] cursor-pointer"
+              className="p-1 text-zinc-400 hover:text-white cursor-pointer"
               title="Zoom In"
             >
               <ZoomIn className="size-3.5" />
@@ -1379,7 +1559,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
             <button
               onClick={() => threeRef.current?.zoomBy(1.28)}
               aria-label="Zoom out 3D graph"
-              className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/[0.08] border-l border-white/[0.08] transition duration-100 active:scale-[0.96] cursor-pointer"
+              className="p-1 text-zinc-400 hover:text-white cursor-pointer"
               title="Zoom Out"
             >
               <ZoomOut className="size-3.5" />
@@ -1387,180 +1567,88 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
             <button
               onClick={handleResetCamera}
               aria-label="Reset camera"
-              className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/[0.08] border-l border-white/[0.08] transition duration-100 active:scale-[0.96] cursor-pointer"
+              className="p-1 text-zinc-400 hover:text-white cursor-pointer"
               title="Reset Camera"
             >
               <RotateCcw className="size-3.5" />
             </button>
-          </div>
 
-          <div className="relative">
+            <div className="h-3.5 w-px bg-white/[0.08] mx-0.5" />
+
+            <div className="relative">
+              <button
+                onClick={() => setShowBookmarksMenu((v) => !v)}
+                className="px-2 py-0.5 rounded-full text-[10.5px] text-zinc-400 hover:text-white flex items-center gap-1 tabular-nums cursor-pointer"
+              >
+                <Bookmark className="size-3" />
+                <span>{bookmarks.length}</span>
+              </button>
+              {showBookmarksMenu && (
+                <div className="absolute bottom-8 left-0 w-52 rounded-xl bg-[#0a0b0f] border border-white/[0.12] p-2 shadow-2xl z-30">
+                  <button
+                    onClick={handleSaveBookmark}
+                    className="w-full text-left px-2.5 py-1.5 rounded-md text-xs bg-white/[0.08] text-zinc-100 hover:bg-white/[0.14] mb-1.5 cursor-pointer"
+                  >
+                    + Save Camera View
+                  </button>
+                  {bookmarks.length === 0 ? (
+                    <div className="text-[11px] text-zinc-500 px-2 py-1">No saved views yet.</div>
+                  ) : (
+                    <div className="space-y-1 max-h-40 overflow-y-auto">
+                      {bookmarks.map((bm) => (
+                        <button
+                          key={bm.id}
+                          onClick={() => handleApplyBookmark(bm)}
+                          className="w-full text-left px-2 py-1 rounded text-xs text-zinc-300 hover:bg-white/[0.08] flex justify-between items-center cursor-pointer"
+                        >
+                          <span className="truncate">{bm.name}</span>
+                          <span className="text-[9px] text-zinc-500 uppercase font-mono">{bm.style}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="h-3.5 w-px bg-white/[0.08] mx-0.5" />
+
             <button
-              onClick={() => setShowBookmarksMenu((v) => !v)}
-              className="nv-panel px-2.5 py-1.5 rounded-lg text-xs text-zinc-300 hover:text-white flex items-center gap-1.5 tabular-nums transition duration-100 active:scale-[0.97] cursor-pointer"
+              onClick={() => {
+                if (timeProgress >= 100) setTimeProgress(10);
+                setTimePlaying((v) => !v);
+              }}
+              aria-label={timePlaying ? 'Pause timeline playback' : 'Play timeline playback'}
+              className="p-1 text-zinc-300 hover:text-white cursor-pointer"
+              title="Time-Travel Playback"
             >
-              <Bookmark className="size-3.5" />
-              <span>Views ({bookmarks.length})</span>
+              {timePlaying ? <Pause className="size-3" /> : <Play className="size-3" />}
             </button>
-            {showBookmarksMenu && (
-              <div className="absolute left-0 mt-1.5 w-56 nv-panel rounded-lg p-2 shadow-xl z-30">
-                <button
-                  onClick={handleSaveBookmark}
-                  className="w-full text-left px-2.5 py-1.5 rounded-md text-xs bg-white/[0.08] text-zinc-100 hover:bg-white/[0.14] mb-1.5 cursor-pointer"
-                >
-                  + Save Camera View
-                </button>
-                {bookmarks.length === 0 ? (
-                  <div className="text-[11px] text-zinc-500 px-2 py-1">No saved views yet.</div>
-                ) : (
-                  <div className="space-y-1 max-h-44 overflow-y-auto">
-                    {bookmarks.map((bm) => (
-                      <button
-                        key={bm.id}
-                        onClick={() => handleApplyBookmark(bm)}
-                        className="w-full text-left px-2 py-1.5 rounded text-xs text-zinc-300 hover:bg-white/[0.08] flex justify-between items-center cursor-pointer"
-                      >
-                        <span className="truncate">{bm.name}</span>
-                        <span className="text-[10px] text-zinc-400 uppercase font-mono">{bm.style}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="nv-panel px-2.5 py-1 rounded-lg flex items-center gap-2 text-[11px] text-zinc-400 shrink-0">
-            <span>Size</span>
             <input
               type="range"
-              aria-label="Node star size"
-              min={0.6}
-              max={1.8}
-              step={0.1}
-              value={nodeScale}
-              onChange={(e) => setNodeScale(Number(e.target.value))}
+              aria-label="Memory timeline position"
+              min={5}
+              max={100}
+              value={timeProgress}
+              onChange={(e) => {
+                setTimePlaying(false);
+                setTimeProgress(Number(e.target.value));
+              }}
               className="w-16 accent-zinc-200"
             />
+            <span className="text-[10px] font-mono tabular-nums text-zinc-400 pr-1.5">{cutoffLabel}</span>
           </div>
         </div>
+      )}
 
-        {/* Time-Travel Playback (in same flex flow so it NEVER overlaps Left HUD in Split Editor) */}
-        <div className="pointer-events-auto nv-panel rounded-lg px-2.5 py-1.5 flex items-center gap-2 shrink-0">
-          <button
-            onClick={() => {
-              if (timeProgress >= 100) setTimeProgress(10);
-              setTimePlaying((v) => !v);
-            }}
-            aria-label={timePlaying ? 'Pause timeline playback' : 'Play timeline playback'}
-            className="text-zinc-200 hover:text-white cursor-pointer"
-            title="Time-Travel Playback"
-          >
-            {timePlaying ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-          </button>
-          <input
-            type="range"
-            aria-label="Memory timeline position"
-            min={5}
-            max={100}
-            value={timeProgress}
-            onChange={(e) => {
-              setTimePlaying(false);
-              setTimeProgress(Number(e.target.value));
-            }}
-            className="w-24 accent-zinc-200"
-          />
-          <span className="text-[11px] font-mono tabular-nums text-zinc-300 w-16 text-right">{cutoffLabel}</span>
+      {!cinemaMode && style !== 'aicore' && (
+        <div
+          style={{ right: `calc(${rightHudOffset} + 16px)` }}
+          className="pointer-events-none absolute bottom-3.5 z-10 text-[10px] font-mono tabular-nums text-zinc-500 transition-[right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hidden lg:block"
+        >
+          {visibleNodes.length.toLocaleString()} nodes · {visibleEdges.length.toLocaleString()} links
         </div>
-      </div>
-
-      {/* Bottom-Left Unified Seamless Pill Category Buttons (No Scrollbar, Smooth Expand Right) */}
-      <div
-        style={{ left: `${leftHudOffset + 12}px` }}
-        className="pointer-events-none absolute bottom-3 z-20 flex flex-col items-start gap-2 transition-[left] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-      >
-        {(
-          [
-            {
-              id: 'cosmic' as const,
-              title: 'Antariksa (Space Phenomena)',
-              aria: 'Cosmic and space topologies',
-              icon: <Orbit className="size-4" />,
-              items: COSMIC_STYLES,
-            },
-            {
-              id: 'geometric' as const,
-              title: 'Geometri & Organik',
-              aria: 'Geometric and organic topologies',
-              icon: <Box className="size-4" />,
-              items: GEOMETRIC_STYLES,
-            },
-          ] as const
-        ).map((cat) => {
-          const isOpen = openCategory === cat.id;
-          const isCatActive = activePreset.category === cat.id;
-          return (
-            <div
-              key={cat.id}
-              className={`pointer-events-auto nv-panel rounded-full h-9 inline-flex items-center transition-[background-color,border-color] duration-200 ease-out ${
-                isOpen || isCatActive ? 'border-white/20' : 'border-white/10'
-              }`}
-            >
-              <button
-                onClick={() => setOpenCategory((cur) => (cur === cat.id ? null : cat.id))}
-                aria-label={cat.aria}
-                aria-expanded={isOpen}
-                title={cat.title}
-                className={`size-9 rounded-full shrink-0 flex items-center justify-center transition duration-100 ease-out active:scale-[0.94] cursor-pointer ${
-                  isOpen || isCatActive ? 'text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                {cat.icon}
-              </button>
-
-              <div
-                className={`grid transition-[grid-template-columns,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  isOpen ? 'grid-cols-[1fr] opacity-100' : 'grid-cols-[0fr] opacity-0 pointer-events-none'
-                }`}
-              >
-                <div className="overflow-hidden flex items-center">
-                  <div
-                    className={`flex items-center gap-0.5 pr-1.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      isOpen ? 'translate-x-0' : '-translate-x-2'
-                    }`}
-                  >
-                    {cat.items.map((opt) => {
-                      const active = style === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          onClick={() => onStyleChange(opt.id)}
-                          tabIndex={isOpen ? 0 : -1}
-                          className={`px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] whitespace-nowrap cursor-pointer ${
-                            active
-                              ? 'bg-white/[0.14] text-zinc-100'
-                              : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]'
-                          }`}
-                        >
-                          {opt.icon}
-                          <span>{opt.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div
-        style={{ right: `calc(${rightHudOffset} + 12px)` }}
-        className="pointer-events-none absolute bottom-3 z-10 text-[10px] font-mono tabular-nums text-zinc-500 transition-[right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-      >
-        {visibleNodes.length} nodes / {visibleEdges.length} relations
-      </div>
+      )}
     </div>
   );
 });
