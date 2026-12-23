@@ -1,27 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
-  ChevronRight,
   Columns2,
   Copy,
-  Film,
   FolderKanban,
+  Orbit,
+  PanelLeft,
   Search,
   Sparkles,
   Terminal,
-  Video,
   X,
 } from 'lucide-react';
 import { api } from './api';
-import { AICoreOverlay } from './components/AICoreOverlay';
 import { AnalyticsPanel } from './components/AnalyticsPanel';
-import { BootSequence } from './components/BootSequence';
 import { FileSidebar } from './components/FileSidebar';
 import { FishTerminal } from './components/FishTerminal';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { MarkdownEditor } from './components/MarkdownEditor';
-import { MatrixView } from './components/MatrixView';
-import { NeuralRail } from './components/NeuralRail';
 import { ProjectHub } from './components/ProjectHub';
 import { Universe3D } from './components/Universe3D';
 import {
@@ -34,15 +29,6 @@ import {
   type ViewMode,
 } from './types';
 
-const HOTKEY_STYLES: Record<string, GraphStyle> = {
-  '1': 'blackhole',
-  '2': 'galaxy',
-  '3': 'nebula',
-  '4': 'aicore',
-  '5': 'anatomy',
-  '6': 'matrix',
-};
-
 export function App() {
   const [graph, setGraph] = useState<GraphData | null>(null);
   const [wsBase, setWsBase] = useState<string>('');
@@ -50,14 +36,9 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [showBoot, setShowBoot] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('universe');
-  const [graphStyle, setGraphStyle] = useState<GraphStyle>('blackhole');
-  const [railOpen, setRailOpen] = useState(true);
-  const [filesDrawerOpen, setFilesDrawerOpen] = useState(false);
-  const [cinemaMode, setCinemaMode] = useState(false);
-  const [tourActive, setTourActive] = useState(false);
-  const [notesOnly, setNotesOnly] = useState(false);
+  const [graphStyle, setGraphStyle] = useState<GraphStyle>('galaxy');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalCwd, setTerminalCwd] = useState('');
 
@@ -70,6 +51,7 @@ export function App() {
   const [focusRequest, setFocusRequest] = useState<{ nodeId: string; nonce: number } | null>(null);
   const [highlightedPath, setHighlightedPath] = useState<string[]>([]);
   const [pulseNodeIds, setPulseNodeIds] = useState<string[]>([]);
+  const [liveConnected, setLiveConnected] = useState(false);
 
   const [editorPath, setEditorPath] = useState<string | null>(null);
   const [editorInitialContent, setEditorInitialContent] = useState('');
@@ -115,13 +97,15 @@ export function App() {
     refreshGraph();
   }, []);
 
-  // Live fsnotify WebSocket watcher
+  // Live fsnotify WebSocket watcher (works in both Wails v2 and --web mode)
   useEffect(() => {
     const fallbackProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const base = wsBase || `${fallbackProto}//${window.location.host}`;
     if (!base.startsWith('ws://') && !base.startsWith('wss://')) return;
 
     const ws = new WebSocket(`${base}/ws/events`);
+    ws.onopen = () => setLiveConnected(true);
+    ws.onclose = () => setLiveConnected(false);
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
@@ -152,50 +136,20 @@ export function App() {
         e.preventDefault();
         return;
       }
-
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      const inInput = tag === 'INPUT' || tag === 'TEXTAREA';
-
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setQuickOpen((v) => !v);
         setQuickQuery('');
-        return;
-      }
-      if (e.ctrlKey && e.key === '`') {
+      } else if (e.ctrlKey && e.key === '`') {
         e.preventDefault();
         setTerminalOpen((v) => !v);
-        return;
-      }
-      if (e.key === 'Escape') {
-        if (cinemaMode) {
-          setCinemaMode(false);
-        } else if (quickOpen || contextPackModal || filesDrawerOpen) {
+      } else if (e.key === 'Escape') {
+        if (quickOpen || contextPackModal) {
           setQuickOpen(false);
           setContextPackModal(null);
-          setFilesDrawerOpen(false);
         } else {
           handleClearFocusAndExitEditor();
         }
-        return;
-      }
-
-      if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
-
-      if (e.key === '/') {
-        e.preventDefault();
-        setQuickOpen(true);
-        setQuickQuery('');
-      } else if (e.key.toLowerCase() === 'c') {
-        e.preventDefault();
-        setCinemaMode((v) => !v);
-      } else if (e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        setFilesDrawerOpen((v) => !v);
-      } else if (HOTKEY_STYLES[e.key]) {
-        e.preventDefault();
-        setGraphStyle(HOTKEY_STYLES[e.key]);
-        setViewMode('universe');
       }
     };
     const onWheel = (e: WheelEvent) => {
@@ -217,19 +171,15 @@ export function App() {
       window.removeEventListener('gesturestart', onGesture);
       window.removeEventListener('gesturechange', onGesture);
     };
-  }, [quickOpen, contextPackModal, cinemaMode, filesDrawerOpen, handleClearFocusAndExitEditor]);
+  }, [quickOpen, contextPackModal, handleClearFocusAndExitEditor]);
 
   const filteredNodes = useMemo(() => {
     if (!graph) return [];
     const q = searchQuery.trim().toLowerCase();
     return graph.nodes.filter((n) => {
-      if (notesOnly && n.type === 'log') return false;
       if (activeTypeFilter !== 'all' && n.type !== activeTypeFilter) return false;
-      if (activeProjectFilter !== 'ALL') {
-        const folder = n.project || (n.path.includes('/') ? n.path.split('/')[0] : 'Root');
-        if (folder !== activeProjectFilter && n.project !== activeProjectFilter) return false;
-      }
-      if (q && graphStyle !== 'aicore') {
+      if (activeProjectFilter !== 'ALL' && n.project !== activeProjectFilter) return false;
+      if (q) {
         return (
           n.title.toLowerCase().includes(q) ||
           n.id.toLowerCase().includes(q) ||
@@ -239,26 +189,7 @@ export function App() {
       }
       return true;
     });
-  }, [graph, searchQuery, activeTypeFilter, activeProjectFilter, notesOnly, graphStyle]);
-
-  const aiCoreSearchMatches = useMemo(() => {
-    if (!graph || graphStyle !== 'aicore') return [];
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return graph.nodes
-      .filter(
-        (n) =>
-          n.title.toLowerCase().includes(q) ||
-          n.id.toLowerCase().includes(q) ||
-          n.description.toLowerCase().includes(q)
-      )
-      .map((n) => n.id);
-  }, [graph, graphStyle, searchQuery]);
-
-  const effectiveHighlightedPath = useMemo(
-    () => (aiCoreSearchMatches.length > 0 ? aiCoreSearchMatches : highlightedPath),
-    [aiCoreSearchMatches, highlightedPath]
-  );
+  }, [graph, searchQuery, activeTypeFilter, activeProjectFilter]);
 
   const filteredNodeSet = useMemo(() => new Set(filteredNodes.map((n) => n.id)), [filteredNodes]);
 
@@ -272,7 +203,7 @@ export function App() {
     return graph.nodes.find((n) => n.id === selectedNodeId) || null;
   }, [graph, selectedNodeId]);
 
-  const inspectorOpen = Boolean(selectedNode || selectedEdge) && !cinemaMode;
+  const inspectorOpen = Boolean(selectedNode || selectedEdge);
 
   useEffect(() => {
     if (selectedNode || selectedEdge) {
@@ -294,17 +225,14 @@ export function App() {
     }
   }, []);
 
-  const handleSelectNode = useCallback(
-    (nodeId: string | null) => {
-      setSelectedNodeId(nodeId);
-      setSelectedEdge(null);
-      if (nodeId && viewMode === 'split' && graph) {
-        const found = graph.nodes.find((n) => n.id === nodeId);
-        if (found) openNoteInEditor(found);
-      }
-    },
-    [viewMode, graph, openNoteInEditor]
-  );
+  const handleSelectNode = useCallback((nodeId: string | null) => {
+    setSelectedNodeId(nodeId);
+    setSelectedEdge(null);
+    if (nodeId && viewMode === 'split' && graph) {
+      const found = graph.nodes.find((n) => n.id === nodeId);
+      if (found) openNoteInEditor(found);
+    }
+  }, [viewMode, graph, openNoteInEditor]);
 
   const handleSelectEdge = useCallback((e: MemoryEdge | null) => {
     setSelectedEdge(e);
@@ -328,9 +256,6 @@ export function App() {
     if (viewMode === 'projects' || viewMode === 'analytics') {
       setViewMode('universe');
     }
-    if (graphStyle === 'matrix') {
-      setGraphStyle('nebula');
-    }
     setFocusRequest({ nodeId, nonce: Date.now() });
   };
 
@@ -343,23 +268,20 @@ export function App() {
     }
   };
 
-  const handleNavigateWikilink = useCallback(
-    (target: string) => {
-      if (!graph) return;
-      const clean = target.replace(/\.md$/, '').trim();
-      const match =
-        graph.nodes.find((n) => n.id === clean) ||
-        graph.nodes.find((n) => n.id.endsWith('/' + clean)) ||
-        graph.nodes.find((n) => n.title.toLowerCase() === clean.toLowerCase());
-      if (match) {
-        openNoteInEditor(match);
-        setFocusRequest({ nodeId: match.id, nonce: Date.now() });
-      } else {
-        showToast(`Linked note not found: ${target}`);
-      }
-    },
-    [graph, openNoteInEditor]
-  );
+  const handleNavigateWikilink = useCallback((target: string) => {
+    if (!graph) return;
+    const clean = target.replace(/\.md$/, '').trim();
+    const match =
+      graph.nodes.find((n) => n.id === clean) ||
+      graph.nodes.find((n) => n.id.endsWith('/' + clean)) ||
+      graph.nodes.find((n) => n.title.toLowerCase() === clean.toLowerCase());
+    if (match) {
+      openNoteInEditor(match);
+      setFocusRequest({ nodeId: match.id, nonce: Date.now() });
+    } else {
+      showToast(`Linked note not found: ${target}`);
+    }
+  }, [graph, openNoteInEditor]);
 
   const quickResults = useMemo(() => {
     if (!graph) return [];
@@ -371,20 +293,20 @@ export function App() {
 
   if (loading) {
     return (
-      <div className="h-dvh w-full flex flex-col bg-[#020204] p-6 gap-4">
-        <div className="h-8 w-44 rounded-lg bg-zinc-900 animate-pulse" />
-        <div className="flex-1 rounded-2xl bg-zinc-950 border border-white/[0.06] animate-pulse" />
+      <div className="h-dvh w-full flex flex-col bg-[#06080e] p-6 gap-4">
+        <div className="h-10 w-56 rounded-lg bg-zinc-900 animate-pulse" />
+        <div className="flex-1 rounded-lg bg-zinc-900/60 border border-zinc-800/80 animate-pulse" />
       </div>
     );
   }
 
   if (error || !graph) {
     return (
-      <div className="h-dvh w-full flex flex-col items-center justify-center bg-[#020204] text-zinc-200 gap-3 p-6">
+      <div className="h-dvh w-full flex flex-col items-center justify-center bg-[#06080e] text-zinc-200 gap-3 p-6">
         <p className="text-sm text-rose-300">{error || 'Unable to load vault.'}</p>
         <button
           onClick={refreshGraph}
-          className="px-4 py-1.5 rounded-full bg-zinc-100 text-zinc-950 font-semibold text-xs cursor-pointer"
+          className="px-4 py-1.5 rounded-lg bg-cyan-400 text-zinc-950 font-semibold text-xs cursor-pointer"
         >
           Retry
         </button>
@@ -392,14 +314,72 @@ export function App() {
     );
   }
 
-  const effectiveLeftOffset = !cinemaMode && railOpen ? 252 : 0;
-
   return (
-    <div className="h-dvh w-full flex flex-col bg-[#020204] text-zinc-100 overflow-hidden">
-      {/* Main Full-Bleed Neural Workspace */}
+    <div className="h-dvh w-full flex flex-col bg-[#0a0b0f] text-zinc-100 overflow-hidden">
+      {/* Top Bar */}
+      <header className="h-12 shrink-0 px-3 border-b border-white/[0.08] bg-[#111318] flex items-center justify-between gap-3 z-30">
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={() => setSidebarOpen((v) => !v)}
+            aria-label="Toggle file sidebar"
+            className="p-1.5 rounded-lg hover:bg-white/[0.07] text-zinc-400 hover:text-zinc-100 transition duration-100 ease-out active:scale-[0.97] cursor-pointer"
+            title="Toggle Sidebar"
+          >
+            <PanelLeft className="size-4" />
+          </button>
+          <div className="flex items-center gap-2">
+            <div className="size-6 rounded-md bg-[#181b22] border border-white/10 flex items-center justify-center">
+              <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
+                <circle cx="12" cy="12" r="7.5" fill="none" stroke="#a1a1aa" strokeWidth="1.2" strokeDasharray="3 2" opacity="0.65" />
+                <path d="M12 6.8 L13.3 10.7 L17.2 12 L13.3 13.3 L12 17.2 L10.7 13.3 L6.8 12 L10.7 10.7 Z" fill="#f4f4f5" />
+                <circle cx="12" cy="12" r="1.2" fill="#181b22" />
+              </svg>
+            </div>
+            <span className="text-sm font-semibold text-zinc-100">NeuroVault</span>
+          </div>
+        </div>
+
+        {/* Center View Switcher */}
+        <nav className="flex items-center gap-0.5 bg-white/[0.04] p-0.5 rounded-lg border border-white/[0.08]">
+          <NavBtn active={viewMode === 'universe'} onClick={() => setViewMode('universe')} icon={<Orbit className="size-3.5" />} label="3D Universe" />
+          <NavBtn active={viewMode === 'split'} onClick={() => setViewMode('split')} icon={<Columns2 className="size-3.5" />} label="Split Editor" />
+          <NavBtn active={viewMode === 'projects'} onClick={() => setViewMode('projects')} icon={<FolderKanban className="size-3.5" />} label="Projects" />
+          <NavBtn active={viewMode === 'analytics'} onClick={() => setViewMode('analytics')} icon={<Activity className="size-3.5" />} label="Analytics" />
+        </nav>
+
+        {/* Right Controls */}
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => {
+              setQuickOpen(true);
+              setQuickQuery('');
+            }}
+            className="px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-300 text-xs flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer"
+          >
+            <Search className="size-3.5 text-zinc-400" />
+            <span className="hidden sm:inline">Search</span>
+            <kbd className="text-[10px] px-1 rounded bg-white/[0.06] text-zinc-400 font-mono">Ctrl+K</kbd>
+          </button>
+
+          <button
+            onClick={() => setTerminalOpen((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer ${
+              terminalOpen
+                ? 'bg-white/[0.12] border-white/20 text-zinc-100'
+                : 'bg-white/[0.05] hover:bg-white/[0.09] border-white/[0.08] text-zinc-300'
+            }`}
+            title={`Toggle Integrated ${shellName} Terminal (Ctrl+\`)`}
+          >
+            <Terminal className="size-3.5" />
+            <span className="hidden sm:inline">{shellName}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Middle Workspace: Full-bleed stage + zero-resize GPU-composited overlay panels */}
       <div className="flex-1 relative min-h-0 overflow-hidden">
         <main className="w-full h-full relative overflow-hidden">
-          {(viewMode === 'universe' || viewMode === 'split') && graphStyle !== 'matrix' && (
+          {(viewMode === 'universe' || viewMode === 'split') && (
             <div className="w-full h-full">
               <Universe3D
                 nodes={filteredNodes}
@@ -412,46 +392,18 @@ export function App() {
                 onSelectEdge={handleSelectEdge}
                 onBackgroundClick={handleClearFocusAndExitEditor}
                 focusRequest={focusRequest}
-                highlightedPath={effectiveHighlightedPath}
+                highlightedPath={highlightedPath}
                 pulseNodeIds={pulseNodeIds}
                 bookmarks={graph.bookmarks || []}
                 onSaveBookmarks={handleSaveBookmarks}
-                leftHudOffset={effectiveLeftOffset}
+                leftHudOffset={sidebarOpen ? 256 : 0}
                 rightHudOffset={viewMode === 'split' ? '50%' : inspectorOpen ? '21rem' : '0px'}
-                cinemaMode={cinemaMode}
-                tourActiveExternal={tourActive}
-                onTourChange={setTourActive}
               />
             </div>
           )}
 
-          {/* Matrix Structured Mode */}
-          {viewMode === 'universe' && graphStyle === 'matrix' && (
-            <MatrixView
-              nodes={filteredNodes}
-              edges={filteredEdges}
-              leftOffset={effectiveLeftOffset}
-              selectedNodeId={selectedNodeId}
-              onSelectNode={(id) => handleSelectNode(id)}
-            />
-          )}
-
-          {/* AI Core Interactive HUD Overlay */}
-          {viewMode === 'universe' && graphStyle === 'aicore' && !cinemaMode && (
-            <AICoreOverlay
-              graph={graph}
-              leftOffset={effectiveLeftOffset}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              onFocusNode={handleFocusNode3D}
-              onOpenProjects={() => setViewMode('projects')}
-              onOpenAnalytics={() => setViewMode('analytics')}
-              onOpenTerminal={() => setTerminalOpen(true)}
-            />
-          )}
-
           {/* Zero-Resize GPU-Composited Split Markdown Editor Overlay */}
-          {(viewMode === 'universe' || viewMode === 'split') && !cinemaMode && (
+          {(viewMode === 'universe' || viewMode === 'split') && (
             <div
               aria-hidden={viewMode !== 'split'}
               className={`absolute top-0 right-0 bottom-0 w-1/2 min-w-[340px] z-20 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -472,10 +424,7 @@ export function App() {
           )}
 
           {viewMode === 'projects' && (
-            <div
-              style={{ paddingLeft: `${effectiveLeftOffset}px` }}
-              className="w-full h-full pt-12 transition-[padding] duration-200"
-            >
+            <div className={`w-full h-full transition-[padding] duration-200 ${sidebarOpen ? 'pl-64' : 'pl-0'}`}>
               <ProjectHub
                 projects={graph.projects}
                 tasks={graph.tasks}
@@ -505,10 +454,7 @@ export function App() {
           )}
 
           {viewMode === 'analytics' && (
-            <div
-              style={{ paddingLeft: `${effectiveLeftOffset}px` }}
-              className="w-full h-full pt-12 transition-[padding] duration-200"
-            >
+            <div className={`w-full h-full transition-[padding] duration-200 ${sidebarOpen ? 'pl-64' : 'pl-0'}`}>
               <AnalyticsPanel
                 analytics={graph.analytics}
                 nodes={graph.nodes}
@@ -525,209 +471,54 @@ export function App() {
           )}
         </main>
 
-        {/* Top-Right Minimal Floating Pill Bar (matches reference) */}
-        {!cinemaMode && (
-          <div className="pointer-events-none absolute top-3.5 right-3.5 z-30 flex items-center gap-1.5">
-            <div className="pointer-events-auto flex items-center gap-1">
-              <button
-                onClick={() => {
-                  setQuickOpen(true);
-                  setQuickQuery('');
-                }}
-                className="px-2.5 py-1.5 rounded-full bg-[#0a0b0f]/95 hover:bg-white/[0.1] border border-white/[0.1] text-zinc-300 hover:text-white text-[11px] flex items-center gap-1.5 transition cursor-pointer"
-                title="Search (Ctrl+K or /)"
-              >
-                <Search className="size-3.5" />
-                <span className="hidden sm:inline">Query</span>
-              </button>
-
-              {viewMode !== 'universe' ? (
-                <button
-                  onClick={() => setViewMode('universe')}
-                  className="px-2.5 py-1.5 rounded-full bg-zinc-100 text-zinc-950 font-medium text-[11px] flex items-center gap-1.5 transition cursor-pointer"
-                >
-                  <span>Universe</span>
-                </button>
-              ) : (
-                <button
-                  onClick={() => setTourActive((v) => !v)}
-                  className={`px-2.5 py-1.5 rounded-full border text-[11px] flex items-center gap-1.5 transition cursor-pointer ${
-                    tourActive
-                      ? 'bg-zinc-100 text-zinc-950 border-zinc-100 font-medium'
-                      : 'bg-[#0a0b0f]/95 hover:bg-white/[0.1] border-white/[0.1] text-zinc-300 hover:text-white'
-                  }`}
-                  title="Cinematic Auto-Tour"
-                >
-                  <Video className="size-3.5" />
-                  <span className="hidden sm:inline">Tour</span>
-                </button>
-              )}
-
-              <button
-                onClick={() => setViewMode((v) => (v === 'split' ? 'universe' : 'split'))}
-                className={`px-2.5 py-1.5 rounded-full border text-[11px] flex items-center gap-1.5 transition cursor-pointer ${
-                  viewMode === 'split'
-                    ? 'bg-zinc-100 text-zinc-950 border-zinc-100 font-medium'
-                    : 'bg-[#0a0b0f]/95 hover:bg-white/[0.1] border-white/[0.1] text-zinc-300 hover:text-white'
-                }`}
-                title="Split Markdown Editor"
-              >
-                <Columns2 className="size-3.5" />
-                <span className="hidden md:inline">Editor</span>
-              </button>
-
-              <button
-                onClick={() => setViewMode((v) => (v === 'projects' ? 'universe' : 'projects'))}
-                className={`px-2.5 py-1.5 rounded-full border text-[11px] flex items-center gap-1.5 transition cursor-pointer ${
-                  viewMode === 'projects'
-                    ? 'bg-zinc-100 text-zinc-950 border-zinc-100 font-medium'
-                    : 'bg-[#0a0b0f]/95 hover:bg-white/[0.1] border-white/[0.1] text-zinc-300 hover:text-white'
-                }`}
-                title="Project Hub & Kanban"
-              >
-                <FolderKanban className="size-3.5" />
-                <span className="hidden md:inline">Projects</span>
-              </button>
-
-              <button
-                onClick={() => setViewMode((v) => (v === 'analytics' ? 'universe' : 'analytics'))}
-                className={`px-2.5 py-1.5 rounded-full border text-[11px] flex items-center gap-1.5 transition cursor-pointer ${
-                  viewMode === 'analytics'
-                    ? 'bg-zinc-100 text-zinc-950 border-zinc-100 font-medium'
-                    : 'bg-[#0a0b0f]/95 hover:bg-white/[0.1] border-white/[0.1] text-zinc-300 hover:text-white'
-                }`}
-                title="Graph Analytics"
-              >
-                <Activity className="size-3.5" />
-              </button>
-
-              <button
-                onClick={() => setTerminalOpen((v) => !v)}
-                className={`px-2.5 py-1.5 rounded-full border text-[11px] flex items-center gap-1.5 transition cursor-pointer ${
-                  terminalOpen
-                    ? 'bg-zinc-100 text-zinc-950 border-zinc-100 font-medium'
-                    : 'bg-[#0a0b0f]/95 hover:bg-white/[0.1] border-white/[0.1] text-zinc-300 hover:text-white'
-                }`}
-                title={`Integrated ${shellName} Terminal (Ctrl+\`)`}
-              >
-                <Terminal className="size-3.5" />
-                <span className="hidden lg:inline">{shellName}</span>
-              </button>
-
-              <button
-                onClick={() => setCinemaMode(true)}
-                className="px-2.5 py-1.5 rounded-full bg-[#0a0b0f]/95 hover:bg-white/[0.1] border border-white/[0.1] text-zinc-300 hover:text-white text-[11px] flex items-center gap-1.5 transition cursor-pointer"
-                title="Cinema Mode (C)"
-              >
-                <Film className="size-3.5" />
-                <span className="hidden sm:inline">Cinema</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Collapsed Rail Expand Pill (matches reference frame 16) */}
-        {!cinemaMode && !railOpen && (
-          <button
-            onClick={() => setRailOpen(true)}
-            aria-label="Open navigation rail"
-            title="Show Neural Rail"
-            className="absolute left-3 top-1/2 -translate-y-1/2 z-30 size-8 rounded-full bg-[#0a0b0f]/95 hover:bg-white/[0.12] border border-white/[0.12] text-zinc-300 hover:text-white flex items-center justify-center shadow-xl cursor-pointer"
-          >
-            <ChevronRight className="size-4" />
-          </button>
-        )}
-
-        {/* Floating Left Neural Rail (Zero-Resize GPU-Composited Overlay) */}
+        {/* Zero-Resize GPU-Composited Left File Sidebar Overlay */}
         <div
-          aria-hidden={cinemaMode || !railOpen}
-          className={`absolute top-3 left-3 bottom-3 w-60 z-30 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            !cinemaMode && railOpen
-              ? 'translate-x-0 opacity-100 pointer-events-auto'
-              : '-translate-x-[112%] opacity-0 pointer-events-none'
-          }`}
-        >
-          <NeuralRail
-            graph={graph}
-            style={graphStyle}
-            onStyleChange={(s) => {
-              setGraphStyle(s);
-              if (viewMode !== 'universe' && viewMode !== 'split') setViewMode('universe');
-            }}
-            notesOnly={notesOnly}
-            onNotesOnlyChange={setNotesOnly}
-            activeProjectFilter={activeProjectFilter}
-            onProjectFilterChange={setActiveProjectFilter}
-            onOpenSearch={() => {
-              setQuickOpen(true);
-              setQuickQuery('');
-            }}
-            onReplayBoot={() => setShowBoot(true)}
-            onOpenFileExplorer={() => setFilesDrawerOpen((v) => !v)}
-            onFocusNode={handleFocusNode3D}
-            onCollapse={() => setRailOpen(false)}
-          />
-        </div>
-
-        {/* Slide-Over Vault File Explorer Drawer (triggered via Vault Files or 'F') */}
-        <div
-          aria-hidden={!filesDrawerOpen}
-          className={`absolute top-0 left-0 bottom-0 w-72 z-40 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            filesDrawerOpen
+          aria-hidden={!sidebarOpen}
+          className={`absolute top-0 left-0 bottom-0 w-64 z-30 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            sidebarOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto'
               : '-translate-x-full opacity-0 pointer-events-none'
           }`}
         >
-          <div className="relative h-full w-full">
-            <button
-              onClick={() => setFilesDrawerOpen(false)}
-              aria-label="Close vault files"
-              className="absolute top-3 right-3 z-50 p-1 rounded-md bg-white/[0.06] text-zinc-400 hover:text-white cursor-pointer"
-            >
-              <X className="size-3.5" />
-            </button>
-            <FileSidebar
-              vaultPath={graph.vaultPath}
-              vaultName={graph.vaultName}
-              fileTree={graph.fileTree}
-              projects={graph.projects}
-              selectedNodeId={selectedNodeId}
-              activeTypeFilter={activeTypeFilter}
-              activeProjectFilter={activeProjectFilter}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              onTypeFilterChange={setActiveTypeFilter}
-              onProjectFilterChange={setActiveProjectFilter}
-              onSelectNode={(id) => {
-                handleSelectNode(id);
-                setFocusRequest({ nodeId: id, nonce: Date.now() });
-                setFilesDrawerOpen(false);
-              }}
-              onOpenVault={async (path) => {
-                try {
-                  const next = await api.openVault(path);
-                  setGraph(next);
-                  setTerminalCwd(next.vaultPath);
-                  setSelectedNodeId(null);
-                  setSelectedEdge(null);
-                  showToast(`Opened vault: ${next.vaultName}`);
-                } catch (e) {
-                  showToast(e instanceof Error ? e.message : 'Failed to open vault');
-                }
-              }}
-              onCreateNote={async (relPath) => {
-                const title = relPath.replace(/\.md$/, '').split('/').pop() || 'Note';
-                const template = `# ${title}\n\nDescription of this memory node.\n\n---\n**Backlinks**: [[00_Memory_Index]] | [[Active_Context]]\n`;
-                await api.saveNote(relPath, template);
-                setEditorPath(relPath);
-                setEditorInitialContent(template);
-                setEditorVersion((v) => v + 1);
-                setViewMode('split');
-                setFilesDrawerOpen(false);
-                showToast(`Created ${relPath}`);
-              }}
-            />
-          </div>
+          <FileSidebar
+            vaultPath={graph.vaultPath}
+            vaultName={graph.vaultName}
+            fileTree={graph.fileTree}
+            projects={graph.projects}
+            selectedNodeId={selectedNodeId}
+            activeTypeFilter={activeTypeFilter}
+            activeProjectFilter={activeProjectFilter}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            onTypeFilterChange={setActiveTypeFilter}
+            onProjectFilterChange={setActiveProjectFilter}
+            onSelectNode={(id) => {
+              handleSelectNode(id);
+              setFocusRequest({ nodeId: id, nonce: Date.now() });
+            }}
+            onOpenVault={async (path) => {
+              try {
+                const next = await api.openVault(path);
+                setGraph(next);
+                setTerminalCwd(next.vaultPath);
+                setSelectedNodeId(null);
+                setSelectedEdge(null);
+                showToast(`Opened vault: ${next.vaultName}`);
+              } catch (e) {
+                showToast(e instanceof Error ? e.message : 'Failed to open vault');
+              }
+            }}
+            onCreateNote={async (relPath) => {
+              const title = relPath.replace(/\.md$/, '').split('/').pop() || 'Note';
+              const template = `# ${title}\n\nDescription of this memory node.\n\n---\n**Backlinks**: [[00_Memory_Index]] | [[Active_Context]]\n`;
+              await api.saveNote(relPath, template);
+              setEditorPath(relPath);
+              setEditorInitialContent(template);
+              setEditorVersion((v) => v + 1);
+              setViewMode('split');
+              showToast(`Created ${relPath}`);
+            }}
+          />
         </div>
 
         {/* Zero-Resize GPU-Composited Right Node / Relation Inspector Overlay */}
@@ -763,9 +554,7 @@ export function App() {
             onSaveRelation={async (payload) => {
               const next = await api.upsertRelation(payload);
               setGraph(next);
-              const updated = next.edges.find(
-                (e) => e.source === payload.source && e.target === payload.target
-              );
+              const updated = next.edges.find((e) => e.source === payload.source && e.target === payload.target);
               if (updated && selectedEdge) setSelectedEdge(updated);
               showToast('Saved relation description');
             }}
@@ -791,20 +580,17 @@ export function App() {
         onChangeCwd={setTerminalCwd}
       />
 
-      {/* Skippable Cinematic Neural Boot Sequence */}
-      {showBoot && <BootSequence graph={graph} onComplete={() => setShowBoot(false)} />}
-
-      {/* Animated Quick Switcher Searchbar (Ctrl+K or /) */}
+      {/* Animated Quick Switcher Searchbar (Ctrl+K) */}
       <div
         onClick={() => setQuickOpen(false)}
         aria-hidden={!quickOpen}
-        className={`fixed inset-0 z-50 bg-black/70 flex items-start justify-center pt-20 p-4 transition-opacity duration-180 ease-out ${
+        className={`fixed inset-0 z-50 bg-black/65 flex items-start justify-center pt-20 p-4 transition-opacity duration-180 ease-out ${
           quickOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className={`nv-panel rounded-2xl w-full max-w-lg overflow-hidden border-white/15 shadow-2xl transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`nv-panel rounded-xl w-full max-w-lg overflow-hidden border-white/15 shadow-2xl transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             quickOpen ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.96] -translate-y-2'
           }`}
         >
@@ -864,7 +650,7 @@ export function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="nv-panel rounded-xl w-full max-w-2xl p-5 space-y-3 border-zinc-700 shadow-2xl"
+            className="nv-panel rounded-lg w-full max-w-2xl p-5 space-y-3 border-zinc-700 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-zinc-100 text-sm font-semibold">
@@ -907,3 +693,22 @@ export function App() {
     </div>
   );
 }
+
+const NavBtn: React.FC<{ active: boolean; onClick: () => void; icon: React.ReactNode; label: string }> = ({
+  active,
+  onClick,
+  icon,
+  label,
+}) => (
+  <button
+    onClick={onClick}
+    className={`px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer whitespace-nowrap ${
+      active
+        ? 'bg-white/[0.12] text-zinc-100 border border-white/15'
+        : 'text-zinc-400 hover:text-zinc-100 border border-transparent'
+    }`}
+  >
+    {icon}
+    <span>{label}</span>
+  </button>
+);

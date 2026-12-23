@@ -1,11 +1,6 @@
 export type GraphStyle =
-  | 'blackhole'
-  | 'galaxy'
-  | 'nebula'
-  | 'aicore'
-  | 'anatomy'
-  | 'matrix'
   | 'normal'
+  | 'galaxy'
   | 'sphere'
   | 'space'
   | 'brain'
@@ -18,8 +13,6 @@ export type GraphStyle =
   | 'binary'
   | 'torus'
   | 'lattice';
-
-export type MatrixForm = 'spheres' | 'grid' | 'ribbon';
 
 export type ViewMode = 'universe' | 'split' | 'projects' | 'analytics';
 
