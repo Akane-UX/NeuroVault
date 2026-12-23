@@ -20,7 +20,8 @@ Grouped into two seamless round category pills (**Cosmic / Space Phenomena** and
 - **Digital Star Nodes & Cascading Neon Orb Pulses**: Custom GLSL shaders render nodes as luminous stars with 4-point diffraction flares and notched telemetry rings, paired with glowing round neon orbs cascading across connected branches (`Node -> Branch -> Sub-Branch`).
 - **3-Mode Node Labels**: Switch between `Off` (hover/selected only, default), `Core` (top hub nodes by relation count), and `Subnodes` (core plus intermediate parent subnodes, excluding leaf nodes).
 - **Semantic Node and Relation Descriptions**: Inspect and edit Node Descriptions, Relation Types (`implements`, `depends_on`, `logs_for`, `specifies`, `blocks`, `inspired_by`, `references`, `custom`), and Relation Descriptions stored in `<vault>/.neurovault/meta.json` without modifying your Obsidian Markdown.
-- **Obsidian Core & Project Management**: File Explorer, isolated Split Markdown Editor with `[[Wikilink]]` autocomplete, Quick Switcher (`Ctrl+K`), Project Hub, Kanban Task Board synced to Markdown checkboxes, `Active_Context.md` Switcher, and Session Log Creator.
+- **Obsidian-Compatible JSON Canvas Tab (`Canvas`)**: Dedicated visual `.canvas` viewer and editor (JSON Canvas Spec 1.0) featuring a **Canvas Hub** list on launch, session-persistent last-opened canvas, infinite `requestAnimationFrame` direct-DOM pan and zoom (zero React re-renders), `Text`, `Group`, `File`, and `Link` cards, curved bezier edges with labels, 6 Obsidian preset colors, grid snap, and `Ctrl+S` save.
+- **Obsidian Core & Project Management**: File Explorer, isolated Split Markdown Editor with `[[Wikilink]]` autocomplete (exiting returns smoothly to the node detail tab), Quick Switcher (`Ctrl+K`), Project Hub, Kanban Task Board synced to Markdown checkboxes, `Active_Context.md` Switcher, and Session Log Creator.
 - **AI Memory Power-Ups**: Time-Travel Memory Playback, 1-Click AI Context Pack Builder (Markdown/JSON), Shortest Path Finder, Orphan and Broken Link Detector, Live `fsnotify` File Watcher, Camera Bookmarks, Cinematic Tour, and Local MCP Bridge.
 - **Integrated System Shell Terminal**: Dockable `xterm.js` terminal (`Ctrl+\``) backed by a real Go PTY (`creack/pty`) that automatically detects and launches the user's default system shell (`$SHELL` / `/etc/passwd`: `fish`, `zsh`, `bash`, or `sh`), with quick directory switching to the Vault or active project.
 
@@ -30,8 +31,9 @@ Grouped into two seamless round category pills (**Cosmic / Space Phenomena** and
 | :--- | :--- |
 | `Ctrl+K` | Open Quick Switcher |
 | `Ctrl+\`` | Toggle Integrated System Terminal |
-| `Ctrl+S` | Save active Markdown note |
-| `Esc` / `Click Empty Space` | Smoothly zoom out, clear focus, and exit Split Editor |
+| `Ctrl+S` | Save active Markdown note or `.canvas` file |
+| `Esc` / `Click Empty Space` | Return from Split Editor to node detail tab, or zoom out and clear focus |
+| `Del` / `Backspace` | Delete selected card or edge in Canvas tab |
 | `Click Node` | Smooth camera focus zoom-in and branch pulse cascade |
 | `Scroll / Pinch` | Zoom 3D memory graph (UI chrome zoom stays locked) |
 
