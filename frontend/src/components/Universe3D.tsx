@@ -52,6 +52,8 @@ interface Universe3DProps {
   onSaveBookmarks: (bms: CameraBookmark[]) => void;
   leftHudOffset?: number;
   rightHudOffset?: string;
+  clearMode?: boolean;
+  onExitClearMode?: () => void;
 }
 
 type LabelMode = 'off' | 'core' | 'subnodes';
@@ -280,6 +282,8 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
   onSaveBookmarks,
   leftHudOffset = 0,
   rightHudOffset = '0px',
+  clearMode = false,
+  onExitClearMode,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
@@ -1553,7 +1557,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       <div
         ref={tooltipRef}
         className={`pointer-events-none absolute top-0 left-0 z-30 w-72 nv-panel rounded-lg p-3 shadow-xl border-white/15 ${
-          hoveredNode ? 'block' : 'hidden'
+          !clearMode && hoveredNode ? 'block' : 'hidden'
         }`}
       >
         {hoveredNode && (
@@ -1582,7 +1586,19 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         )}
       </div>
 
+      {/* Clear Mode Subtle Exit Hint */}
+      {clearMode && (
+        <button
+          onClick={onExitClearMode}
+          className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-black/45 hover:bg-black/70 border border-white/[0.1] text-[10.5px] font-mono text-zinc-400 hover:text-zinc-100 transition cursor-pointer"
+        >
+          Clear Mode · Press Esc or C to show UI
+        </button>
+      )}
+
       {/* Unified Non-Overlapping Top HUD Bar (tracks overlay offsets without resizing WebGL!) */}
+      {!clearMode && (
+      <>
       <div
         style={{ left: `${leftHudOffset + 12}px`, right: `calc(${rightHudOffset} + 12px)` }}
         className="pointer-events-none absolute top-3 z-20 flex flex-wrap items-center justify-between gap-2 transition-[left,right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
@@ -1841,6 +1857,8 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       >
         {visibleNodes.length} nodes / {visibleEdges.length} relations
       </div>
+      </>
+      )}
     </div>
   );
 });

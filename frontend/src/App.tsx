@@ -3,6 +3,7 @@ import {
   Activity,
   Columns2,
   Copy,
+  EyeOff,
   FolderKanban,
   LayoutDashboard,
   Orbit,
@@ -41,6 +42,7 @@ export function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('universe');
   const [graphStyle, setGraphStyle] = useState<GraphStyle>('galaxy');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [clearMode, setClearMode] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalCwd, setTerminalCwd] = useState('');
 
@@ -161,11 +163,27 @@ export function App() {
         e.preventDefault();
         setTerminalOpen((v) => !v);
       } else if (e.key === 'Escape') {
-        if (quickOpen || contextPackModal) {
+        if (clearMode) {
+          setClearMode(false);
+        } else if (quickOpen || contextPackModal) {
           setQuickOpen(false);
           setContextPackModal(null);
         } else {
           handleClearFocusAndExitEditor();
+        }
+      } else if (
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'c'
+      ) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+          e.preventDefault();
+          setClearMode((v) => {
+            if (!v) setViewMode('universe');
+            return !v;
+          });
         }
       }
     };
@@ -191,7 +209,7 @@ export function App() {
       window.removeEventListener('gesturestart', onGesture);
       window.removeEventListener('gesturechange', onGesture);
     };
-  }, [quickOpen, contextPackModal, handleClearFocusAndExitEditor]);
+  }, [clearMode, quickOpen, contextPackModal, handleClearFocusAndExitEditor]);
 
   const filteredNodes = useMemo(() => {
     if (!graph) return [];
@@ -223,7 +241,7 @@ export function App() {
     return graph.nodes.find((n) => n.id === selectedNodeId) || null;
   }, [graph, selectedNodeId]);
 
-  const inspectorOpen = viewMode === 'universe' && Boolean(selectedNode || selectedEdge);
+  const inspectorOpen = !clearMode && viewMode === 'universe' && Boolean(selectedNode || selectedEdge);
 
   useEffect(() => {
     if (selectedNode || selectedEdge) {
@@ -371,6 +389,7 @@ export function App() {
   return (
     <div className="h-dvh w-full flex flex-col bg-[#0a0b0f] text-zinc-100 overflow-hidden">
       {/* Top Bar */}
+      {!clearMode && (
       <header className="h-12 shrink-0 px-3 border-b border-white/[0.08] bg-[#111318] flex items-center justify-between gap-3 z-30">
         <div className="flex items-center gap-2.5">
           <button
@@ -417,6 +436,18 @@ export function App() {
           </button>
 
           <button
+            onClick={() => {
+              setViewMode('universe');
+              setClearMode(true);
+            }}
+            className="px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-300 hover:text-zinc-100 text-xs flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer"
+            title="Clear UI for Cinematic View (C)"
+          >
+            <EyeOff className="size-3.5 text-zinc-400" />
+            <span className="hidden sm:inline">Clear</span>
+          </button>
+
+          <button
             onClick={() => setTerminalOpen((v) => !v)}
             className={`px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer ${
               terminalOpen
@@ -430,6 +461,7 @@ export function App() {
           </button>
         </div>
       </header>
+      )}
 
       {/* Middle Workspace: Full-bleed stage + zero-resize GPU-composited overlay panels */}
       <div className="flex-1 relative min-h-0 overflow-hidden">
@@ -451,8 +483,10 @@ export function App() {
                 pulseNodeIds={pulseNodeIds}
                 bookmarks={graph.bookmarks || []}
                 onSaveBookmarks={handleSaveBookmarks}
-                leftHudOffset={sidebarOpen ? 256 : 0}
-                rightHudOffset={viewMode === 'split' ? '50%' : inspectorOpen ? '21rem' : '0px'}
+                leftHudOffset={clearMode ? 0 : sidebarOpen ? 256 : 0}
+                rightHudOffset={clearMode ? '0px' : viewMode === 'split' ? '50%' : inspectorOpen ? '21rem' : '0px'}
+                clearMode={clearMode}
+                onExitClearMode={() => setClearMode(false)}
               />
             </div>
           )}
@@ -543,9 +577,9 @@ export function App() {
 
         {/* Zero-Resize GPU-Composited Left File Sidebar Overlay */}
         <div
-          aria-hidden={!sidebarOpen}
+          aria-hidden={clearMode || !sidebarOpen}
           className={`absolute top-0 left-0 bottom-0 w-64 z-30 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            sidebarOpen
+            !clearMode && sidebarOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto'
               : '-translate-x-full opacity-0 pointer-events-none'
           }`}
@@ -647,7 +681,7 @@ export function App() {
 
       {/* Dockable Integrated System Shell Terminal */}
       <FishTerminal
-        open={terminalOpen}
+        open={!clearMode && terminalOpen}
         cwd={terminalCwd}
         vaultPath={graph.vaultPath}
         wsBase={wsBase}
