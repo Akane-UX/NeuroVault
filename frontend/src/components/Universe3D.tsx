@@ -2,18 +2,25 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
+  Atom,
   Bookmark,
+  Box,
   Brain,
   Compass,
   Dna,
+  Flame,
   GitFork,
   Globe,
+  Grid3x3,
+  Network,
   Orbit,
   Pause,
   Play,
+  Radio,
   RotateCcw,
   Sparkles,
   Tag,
+  Torus,
   Video,
   ZoomIn,
   ZoomOut,
@@ -45,22 +52,38 @@ interface Universe3DProps {
 }
 
 type LabelMode = 'off' | 'core' | 'subnodes';
+type StyleCategory = 'cosmic' | 'geometric';
 
-const STYLE_OPTIONS: {
+interface StyleOption {
   id: GraphStyle;
   label: string;
   hudTag: string;
+  category: StyleCategory;
   camPos: [number, number, number];
   icon: React.ReactNode;
-}[] = [
-  { id: 'normal', label: 'Normal', hudTag: 'Force 3D', camPos: [0, 38, 138], icon: <Compass className="size-3.5" /> },
-  { id: 'galaxy', label: 'Galaxy', hudTag: 'Spiral Galaxy', camPos: [0, 78, 118], icon: <Sparkles className="size-3.5" /> },
-  { id: 'sphere', label: 'Sphere', hudTag: 'Fibonacci Globe', camPos: [0, 26, 152], icon: <Globe className="size-3.5" /> },
-  { id: 'space', label: 'Space', hudTag: 'Constellations', camPos: [20, 44, 158], icon: <Orbit className="size-3.5" /> },
-  { id: 'brain', label: 'Brain', hudTag: 'Neural Cortex', camPos: [68, 26, 92], icon: <Brain className="size-3.5" /> },
-  { id: 'helix', label: 'Helix', hudTag: 'DNA Timeline', camPos: [0, 12, 136], icon: <Dna className="size-3.5" /> },
-  { id: 'tree', label: 'Tree', hudTag: 'Hierarchy Pyramid', camPos: [0, 34, 146], icon: <GitFork className="size-3.5" /> },
+}
+
+const STYLE_OPTIONS: StyleOption[] = [
+  // Cosmic / Space Phenomena
+  { id: 'galaxy', label: 'Galaxy', hudTag: 'Spiral Galaxy', category: 'cosmic', camPos: [0, 78, 118], icon: <Sparkles className="size-3.5" /> },
+  { id: 'orrery', label: 'Orrery', hudTag: 'Planetary System', category: 'cosmic', camPos: [0, 76, 138], icon: <Atom className="size-3.5" /> },
+  { id: 'pulsar', label: 'Pulsar', hudTag: 'Bipolar Pulsar', category: 'cosmic', camPos: [62, 24, 132], icon: <Radio className="size-3.5" /> },
+  { id: 'cosmicweb', label: 'Cosmic Web', hudTag: 'Cosmic Filaments', category: 'cosmic', camPos: [28, 42, 152], icon: <Network className="size-3.5" /> },
+  { id: 'supernova', label: 'Supernova', hudTag: 'Shockwave Shells', category: 'cosmic', camPos: [0, 32, 148], icon: <Flame className="size-3.5" /> },
+  { id: 'binary', label: 'Binary', hudTag: 'Binary Star', category: 'cosmic', camPos: [0, 34, 152], icon: <Orbit className="size-3.5" /> },
+  { id: 'space', label: 'Space', hudTag: 'Constellations', category: 'cosmic', camPos: [20, 44, 158], icon: <Sparkles className="size-3.5" /> },
+  // Geometric & Organic Structures
+  { id: 'normal', label: 'Normal', hudTag: 'Force 3D', category: 'geometric', camPos: [0, 38, 138], icon: <Compass className="size-3.5" /> },
+  { id: 'sphere', label: 'Sphere', hudTag: 'Fibonacci Globe', category: 'geometric', camPos: [0, 26, 152], icon: <Globe className="size-3.5" /> },
+  { id: 'brain', label: 'Brain', hudTag: 'Neural Cortex', category: 'geometric', camPos: [68, 26, 92], icon: <Brain className="size-3.5" /> },
+  { id: 'helix', label: 'Helix', hudTag: 'DNA Timeline', category: 'geometric', camPos: [0, 12, 136], icon: <Dna className="size-3.5" /> },
+  { id: 'tree', label: 'Tree', hudTag: 'Hierarchy Pyramid', category: 'geometric', camPos: [0, 34, 146], icon: <GitFork className="size-3.5" /> },
+  { id: 'torus', label: 'Torus', hudTag: 'Magnetic Torus', category: 'geometric', camPos: [0, 56, 136], icon: <Torus className="size-3.5" /> },
+  { id: 'lattice', label: 'Lattice', hudTag: 'Quantum Lattice', category: 'geometric', camPos: [76, 62, 118], icon: <Grid3x3 className="size-3.5" /> },
 ];
+
+const COSMIC_STYLES = STYLE_OPTIONS.filter((s) => s.category === 'cosmic');
+const GEOMETRIC_STYLES = STYLE_OPTIONS.filter((s) => s.category === 'geometric');
 
 // Optimized Digital Indicator Star Node Shader:
 // - Culls points behind or too close to camera (prevents close-zoom fill-rate freeze)
@@ -184,6 +207,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
   const [tourActive, setTourActive] = useState(false);
   const [hoveredNode, setHoveredNode] = useState<MemoryNode | null>(null);
   const [showBookmarksMenu, setShowBookmarksMenu] = useState(false);
+  const [openCategory, setOpenCategory] = useState<StyleCategory | null>('cosmic');
 
   const [timeProgress, setTimeProgress] = useState(100);
   const [timePlaying, setTimePlaying] = useState(false);
@@ -1374,30 +1398,87 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         </div>
       </div>
 
-      {/* Bottom 7-Style Morphing Dock + Non-Overlapping Stats */}
-      <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-col items-center gap-1.5">
-        <div className="pointer-events-auto nv-panel rounded-lg p-1 flex items-center gap-0.5 shadow-xl max-w-full overflow-x-auto">
-          {STYLE_OPTIONS.map((opt) => {
-            const active = style === opt.id;
-            return (
-              <button
-                key={opt.id}
-                onClick={() => onStyleChange(opt.id)}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] whitespace-nowrap cursor-pointer ${
-                  active
-                    ? 'bg-white/[0.13] text-zinc-100 border border-white/15'
-                    : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] border border-transparent'
-                }`}
-              >
-                {opt.icon}
-                <span>{opt.label}</span>
-              </button>
-            );
-          })}
+      {/* Bottom-Left Round Category Buttons Expanding Horizontally to the Right */}
+      <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-col items-start gap-2">
+        {/* Cosmic / Antariksa Row */}
+        <div className="pointer-events-auto flex items-center gap-1.5 max-w-full">
+          <button
+            onClick={() => setOpenCategory((cur) => (cur === 'cosmic' ? null : 'cosmic'))}
+            aria-label="Cosmic and space topologies"
+            title="Antariksa (Space Phenomena)"
+            className={`size-9 rounded-full nv-panel shrink-0 flex items-center justify-center transition duration-100 ease-out active:scale-[0.95] cursor-pointer ${
+              openCategory === 'cosmic' || activePreset.category === 'cosmic'
+                ? 'bg-white/[0.14] border-white/25 text-zinc-100'
+                : 'text-zinc-400 hover:text-zinc-100'
+            }`}
+          >
+            <Orbit className="size-4" />
+          </button>
+
+          {openCategory === 'cosmic' && (
+            <div className="nv-panel rounded-full px-1.5 py-1 flex items-center gap-0.5 overflow-x-auto max-w-[calc(100%-3rem)]">
+              {COSMIC_STYLES.map((opt) => {
+                const active = style === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() => onStyleChange(opt.id)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'bg-white/[0.15] text-zinc-100 border border-white/20'
+                        : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] border border-transparent'
+                    }`}
+                  >
+                    {opt.icon}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
-        <div className="text-[10px] font-mono tabular-nums text-zinc-500">
-          {visibleNodes.length} nodes / {visibleEdges.length} relations
+
+        {/* Geometric / Organic Row */}
+        <div className="pointer-events-auto flex items-center gap-1.5 max-w-full">
+          <button
+            onClick={() => setOpenCategory((cur) => (cur === 'geometric' ? null : 'geometric'))}
+            aria-label="Geometric and organic topologies"
+            title="Geometri & Organik"
+            className={`size-9 rounded-full nv-panel shrink-0 flex items-center justify-center transition duration-100 ease-out active:scale-[0.95] cursor-pointer ${
+              openCategory === 'geometric' || activePreset.category === 'geometric'
+                ? 'bg-white/[0.14] border-white/25 text-zinc-100'
+                : 'text-zinc-400 hover:text-zinc-100'
+            }`}
+          >
+            <Box className="size-4" />
+          </button>
+
+          {openCategory === 'geometric' && (
+            <div className="nv-panel rounded-full px-1.5 py-1 flex items-center gap-0.5 overflow-x-auto max-w-[calc(100%-3rem)]">
+              {GEOMETRIC_STYLES.map((opt) => {
+                const active = style === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() => onStyleChange(opt.id)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'bg-white/[0.15] text-zinc-100 border border-white/20'
+                        : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] border border-transparent'
+                    }`}
+                  >
+                    {opt.icon}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
+      </div>
+
+      <div className="pointer-events-none absolute bottom-3 right-3 z-10 text-[10px] font-mono tabular-nums text-zinc-500">
+        {visibleNodes.length} nodes / {visibleEdges.length} relations
       </div>
     </div>
   );

@@ -71,6 +71,27 @@ export function computeLayoutPositions(
     case 'tree':
       raw = layoutHierarchyTree(nodes);
       break;
+    case 'orrery':
+      raw = layoutOrrery(nodes);
+      break;
+    case 'pulsar':
+      raw = layoutPulsar(nodes);
+      break;
+    case 'cosmicweb':
+      raw = layoutCosmicWeb(nodes, edges);
+      break;
+    case 'supernova':
+      raw = layoutSupernova(nodes);
+      break;
+    case 'binary':
+      raw = layoutBinaryStar(nodes);
+      break;
+    case 'torus':
+      raw = layoutMagneticTorus(nodes);
+      break;
+    case 'lattice':
+      raw = layoutQuantumLattice(nodes);
+      break;
     default:
       raw = layoutForce3D(nodes, edges);
   }
@@ -361,5 +382,237 @@ function layoutHierarchyTree(nodes: MemoryNode[]): Map<string, THREE.Vector3> {
       out.set(node.id, new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
     });
   }
+  return out;
+}
+
+/** 8. Orrery: Planetary System (MOCs at sun core, Projects on concentric orbits, Logs orbiting their Project planet) */
+function layoutOrrery(nodes: MemoryNode[]): Map<string, THREE.Vector3> {
+  const out = new Map<string, THREE.Vector3>();
+  const mocs = nodes.filter((n) => n.type === 'moc');
+  const projects = nodes
+    .filter((n) => n.type === 'project')
+    .sort((a, b) => (b.inDegree + b.outDegree) - (a.inDegree + a.outDegree));
+
+  // Sun core: MOCs
+  mocs.forEach((n, i) => {
+    const a = i * 2.39996;
+    const r = i === 0 ? 0 : 4.5 + i * 1.4;
+    out.set(n.id, new THREE.Vector3(Math.cos(a) * r, (hashString(n.id) - 0.5) * 3, Math.sin(a) * r));
+  });
+
+  // Planets: Projects on concentric tilted orbital rings
+  const planetPos = new Map<string, THREE.Vector3>();
+  projects.forEach((p, idx) => {
+    const ring = Math.floor(idx / 9);
+    const orbitR = 24 + ring * 19 + (idx % 3) * 2.8;
+    const angle = (idx * 2.39996) % (Math.PI * 2);
+    const incl = (hashString(p.id + ':inc') - 0.5) * 0.24;
+    const x = Math.cos(angle) * orbitR;
+    const z = Math.sin(angle) * orbitR;
+    const y = Math.sin(angle) * orbitR * incl;
+    const vec = new THREE.Vector3(x, y, z);
+    out.set(p.id, vec);
+    if (p.project) planetPos.set(p.project, vec);
+  });
+
+  // Moons: Logs & PRDs orbit their parent project planet; remaining nodes form outer asteroid belt
+  const moonCounts = new Map<string, number>();
+  for (const n of nodes) {
+    if (out.has(n.id)) continue;
+    const parent = n.project ? planetPos.get(n.project) : undefined;
+    if (parent) {
+      const mIdx = moonCounts.get(n.project) || 0;
+      moonCounts.set(n.project, mIdx + 1);
+      const moonR = 4.5 + (mIdx % 4) * 1.9 + Math.floor(mIdx / 10) * 2.2;
+      const ang = mIdx * 1.61803 * Math.PI * 2;
+      const my = (hashString(n.id + ':my') - 0.5) * 3.8;
+      out.set(n.id, new THREE.Vector3(parent.x + Math.cos(ang) * moonR, parent.y + my, parent.z + Math.sin(ang) * moonR));
+    } else {
+      const beltR = 88 + hashString(n.id + ':br') * 24;
+      const ang = hashString(n.id + ':ba') * Math.PI * 2;
+      const by = (hashString(n.id + ':by') - 0.5) * 9;
+      out.set(n.id, new THREE.Vector3(Math.cos(ang) * beltR, by, Math.sin(ang) * beltR));
+    }
+  }
+  return out;
+}
+
+/** 9. Pulsar: Dense Rotating Core + Equatorial Disk + Twin Bipolar Relativistic Jets */
+function layoutPulsar(nodes: MemoryNode[]): Map<string, THREE.Vector3> {
+  const out = new Map<string, THREE.Vector3>();
+  const sorted = [...nodes].sort((a, b) => (b.inDegree + b.outDegree) - (a.inDegree + a.outDegree));
+
+  sorted.forEach((node, idx) => {
+    if (node.type === 'moc' || idx < 6) {
+      const dir = seededUnitVec(node.id);
+      const r = 3 + hashString(node.id + ':cr') * 6;
+      out.set(node.id, dir.multiplyScalar(r));
+      return;
+    }
+    if (node.type === 'project' || node.type === 'prd') {
+      // Equatorial accretion ring
+      const r = 18 + hashString(node.id + ':er') * 38;
+      const ang = hashString(node.id + ':ea') * Math.PI * 2;
+      const y = (hashString(node.id + ':ey') - 0.5) * 4.5;
+      out.set(node.id, new THREE.Vector3(Math.cos(ang) * r, y, Math.sin(ang) * r));
+      return;
+    }
+    // Bipolar relativistic jets shooting upward (+Y) and downward (-Y) with slight magnetic twist
+    const pole = idx % 2 === 0 ? 1 : -1;
+    const t = Math.pow(hashString(node.id + ':jt'), 0.85);
+    const y = pole * (12 + t * 88);
+    const coneR = 2.2 + t * 15 * (0.4 + 0.6 * hashString(node.id + ':jr'));
+    const ang = t * 8.5 + hashString(node.id + ':ja') * Math.PI * 2;
+    out.set(node.id, new THREE.Vector3(Math.cos(ang) * coneR, y, Math.sin(ang) * coneR));
+  });
+  return out;
+}
+
+/** 10. Cosmic Web: Large-Scale Universe Filaments & Supercluster Knots */
+function layoutCosmicWeb(nodes: MemoryNode[], edges: MemoryEdge[]): Map<string, THREE.Vector3> {
+  const out = new Map<string, THREE.Vector3>();
+  // Create 8 major supercluster knots around cosmic voids
+  const knotCount = 8;
+  const knots: THREE.Vector3[] = [];
+  for (let k = 0; k < knotCount; k++) {
+    const phi = Math.acos(1 - (2 * (k + 0.5)) / knotCount);
+    const theta = Math.PI * (1 + Math.sqrt(5)) * k;
+    const r = 56 + (k % 2) * 16;
+    knots.push(new THREE.Vector3(Math.sin(phi) * Math.cos(theta) * r, Math.cos(phi) * r * 0.78, Math.sin(phi) * Math.sin(theta) * r));
+  }
+
+  // Assign each project to a knot, place logs along curved filaments between adjacent knots
+  const projectKnot = new Map<string, number>();
+  nodes.forEach((node, idx) => {
+    const key = node.project || node.type || node.id;
+    if (!projectKnot.has(key)) {
+      projectKnot.set(key, Math.floor(hashString(key) * knotCount) % knotCount);
+    }
+    const kA = projectKnot.get(key)!;
+    const kB = (kA + 1 + (idx % 2)) % knotCount;
+
+    if (node.type === 'moc') {
+      const dir = seededUnitVec(node.id);
+      out.set(node.id, dir.multiplyScalar(8 + hashString(node.id) * 6));
+      return;
+    }
+    if (node.type === 'project') {
+      const dir = seededUnitVec(node.id);
+      out.set(node.id, knots[kA].clone().addScaledVector(dir, 5 + hashString(node.id + ':kr') * 9));
+      return;
+    }
+
+    // Place along filament bridge between knot kA and knot kB
+    const t = hashString(node.id + ':ft');
+    const a = knots[kA];
+    const b = knots[kB];
+    const mid = new THREE.Vector3().lerpVectors(a, b, t);
+    const sag = Math.sin(t * Math.PI) * 12;
+    const jitter = seededUnitVec(node.id + ':fj').multiplyScalar(3.5 + hashString(node.id + ':fs') * 5.5);
+    mid.y += (kA % 2 === 0 ? sag : -sag) * 0.45;
+    out.set(node.id, mid.add(jitter));
+  });
+  void edges;
+  return out;
+}
+
+/** 11. Supernova Remnant: Expanding Chronological Filamentary Shockwave Shells */
+function layoutSupernova(nodes: MemoryNode[]): Map<string, THREE.Vector3> {
+  const out = new Map<string, THREE.Vector3>();
+  const sorted = [...nodes].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+  sorted.forEach((node, i) => {
+    const t = i / Math.max(1, sorted.length - 1); // 0 = newest (inner), 1 = oldest (outer shockwave)
+    const shell = Math.floor(t * 4);
+    const baseR = 14 + shell * 18 + (t * 4 - shell) * 12;
+    const y = 1 - (i / Math.max(1, sorted.length - 1)) * 2;
+    const ringR = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = goldenAngle * i + shell * 0.6;
+    // Filamentary shockwave ripple
+    const ripple = 1 + 0.14 * Math.sin(theta * 5) * Math.cos(y * 6);
+    out.set(
+      node.id,
+      new THREE.Vector3(
+        Math.cos(theta) * ringR * baseR * ripple,
+        y * baseR * ripple,
+        Math.sin(theta) * ringR * baseR * ripple
+      )
+    );
+  });
+  return out;
+}
+
+/** 12. Binary Star: Twin Gravity Wells (Projects/MOCs/PRDs vs Logs/Notes) with Roche-Lobe Bridge */
+function layoutBinaryStar(nodes: MemoryNode[]): Map<string, THREE.Vector3> {
+  const out = new Map<string, THREE.Vector3>();
+  const leftCenter = new THREE.Vector3(-42, 0, 0);
+  const rightCenter = new THREE.Vector3(42, 0, 0);
+
+  nodes.forEach((node) => {
+    // Bridge nodes (MOCs & PRDs) form the luminous Roche-lobe stream between the twin stars
+    if (node.type === 'moc' || node.type === 'prd') {
+      const t = (hashString(node.id + ':bt') - 0.5) * 2; // -1..1
+      const x = t * 34;
+      const pinch = 3.5 + Math.abs(t) * 11;
+      const ang = hashString(node.id + ':ba') * Math.PI * 2;
+      out.set(node.id, new THREE.Vector3(x, Math.cos(ang) * pinch, Math.sin(ang) * pinch));
+      return;
+    }
+
+    const isStarA = node.type === 'project' || node.type === 'agent' || node.type === 'concept';
+    const center = isStarA ? leftCenter : rightCenter;
+    const dir = seededUnitVec(node.id + ':bin');
+    const r = (isStarA ? 10 : 14) + Math.pow(hashString(node.id + ':br'), 0.7) * (isStarA ? 24 : 30);
+    // Elongate slightly toward the partner star (tidal bulge)
+    const vec = new THREE.Vector3(
+      center.x + dir.x * r * 1.15,
+      center.y + dir.y * r * 0.85,
+      center.z + dir.z * r * 0.85
+    );
+    out.set(node.id, vec);
+  });
+  return out;
+}
+
+/** 13. Magnetic Torus: 3D Toroidal Field Lines */
+function layoutMagneticTorus(nodes: MemoryNode[]): Map<string, THREE.Vector3> {
+  const out = new Map<string, THREE.Vector3>();
+  const sorted = [...nodes].sort((a, b) => (a.project + a.type).localeCompare(b.project + b.type));
+  const R = 48; // major radius
+  const rTube = 20; // minor tube radius
+
+  sorted.forEach((node, i) => {
+    const t = i / Math.max(1, sorted.length - 1);
+    const u = t * Math.PI * 2 * 6; // loops around the torus
+    const v = (i * 2.39996) % (Math.PI * 2); // cross-section angle
+    const localR = node.type === 'moc' || node.type === 'project' ? rTube * 0.65 : rTube * (0.85 + 0.25 * hashString(node.id));
+    const x = (R + localR * Math.cos(v)) * Math.cos(u);
+    const z = (R + localR * Math.cos(v)) * Math.sin(u);
+    const y = localR * Math.sin(v);
+    out.set(node.id, new THREE.Vector3(x, y, z));
+  });
+  return out;
+}
+
+/** 14. Quantum Lattice: 3D Crystal Matrix Grouped by Project */
+function layoutQuantumLattice(nodes: MemoryNode[]): Map<string, THREE.Vector3> {
+  const out = new Map<string, THREE.Vector3>();
+  const sorted = [...nodes].sort((a, b) => (a.project + a.type + a.id).localeCompare(b.project + b.type + b.id));
+  const side = Math.max(3, Math.ceil(Math.cbrt(sorted.length)));
+  const spacing = 13.5;
+  const half = ((side - 1) * spacing) / 2;
+
+  sorted.forEach((node, idx) => {
+    const ix = idx % side;
+    const iy = Math.floor(idx / side) % side;
+    const iz = Math.floor(idx / (side * side));
+    out.set(
+      node.id,
+      new THREE.Vector3(ix * spacing - half, iy * spacing - half, iz * spacing - half)
+    );
+  });
   return out;
 }

@@ -5,7 +5,14 @@ export type GraphStyle =
   | 'space'
   | 'brain'
   | 'helix'
-  | 'tree';
+  | 'tree'
+  | 'orrery'
+  | 'pulsar'
+  | 'cosmicweb'
+  | 'supernova'
+  | 'binary'
+  | 'torus'
+  | 'lattice';
 
 export type ViewMode = 'universe' | 'split' | 'projects' | 'analytics';
 
