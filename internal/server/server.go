@@ -258,6 +258,21 @@ func (s *Server) registerRoutes() {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "bookmarks": bms})
 	})
 
+	s.mux.HandleFunc("/api/prefs/style", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Style string `json:"style"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err := s.vault.SaveLastStyle(req.Style); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "style": req.Style})
+	})
+
 	// Local MCP / AI Agent Tool Bridge
 	s.mux.HandleFunc("/api/mcp/tools", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{

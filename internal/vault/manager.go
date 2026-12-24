@@ -658,6 +658,7 @@ func (m *Manager) rebuildLocked() error {
 		},
 		ActiveContext: activeCtx,
 		Bookmarks:     m.meta.Bookmarks,
+		LastStyle:     m.meta.LastStyle,
 		FileTree:      treeRoot,
 	}
 	return nil
@@ -1091,6 +1092,18 @@ func (m *Manager) SaveBookmarks(bms []CameraBookmark) error {
 		return err
 	}
 	m.graph.Bookmarks = bms
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *Manager) SaveLastStyle(style string) error {
+	m.mu.Lock()
+	m.meta.LastStyle = strings.TrimSpace(style)
+	if err := m.saveMetaLocked(); err != nil {
+		m.mu.Unlock()
+		return err
+	}
+	m.graph.LastStyle = m.meta.LastStyle
 	m.mu.Unlock()
 	return nil
 }

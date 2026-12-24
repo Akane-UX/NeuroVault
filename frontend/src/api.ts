@@ -101,4 +101,10 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(bookmarks),
     }),
+
+  saveLastStyle: (style: string) =>
+    jsonFetch<{ ok: boolean; style: string }>('/api/prefs/style', {
+      method: 'POST',
+      body: JSON.stringify({ style }),
+    }),
 };

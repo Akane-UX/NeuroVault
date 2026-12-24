@@ -134,6 +134,7 @@ export interface GraphData {
   analytics: GraphAnalytics;
   activeContext: ActiveContextInfo;
   bookmarks: CameraBookmark[];
+  lastStyle?: GraphStyle;
   fileTree: FileTreeNode | null;
 }
 

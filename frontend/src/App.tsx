@@ -32,6 +32,34 @@ import {
   type ViewMode,
 } from './types';
 
+const LAST_STYLE_KEY = 'neurovault:lastGraphStyle';
+const VALID_GRAPH_STYLES: ReadonlySet<GraphStyle> = new Set<GraphStyle>([
+  'normal',
+  'galaxy',
+  'sphere',
+  'space',
+  'brain',
+  'helix',
+  'tree',
+  'orrery',
+  'pulsar',
+  'cosmicweb',
+  'supernova',
+  'binary',
+  'torus',
+  'lattice',
+]);
+
+function readSavedStyle(): GraphStyle {
+  try {
+    const raw = window.localStorage.getItem(LAST_STYLE_KEY) as GraphStyle | null;
+    if (raw && VALID_GRAPH_STYLES.has(raw)) return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'galaxy';
+}
+
 export function App() {
   const [graph, setGraph] = useState<GraphData | null>(null);
   const [wsBase, setWsBase] = useState<string>('');
@@ -40,7 +68,8 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
 
   const [viewMode, setViewMode] = useState<ViewMode>('universe');
-  const [graphStyle, setGraphStyle] = useState<GraphStyle>('galaxy');
+  const [graphStyle, setGraphStyle] = useState<GraphStyle>(readSavedStyle);
+  const restoredStyleRef = React.useRef(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [clearMode, setClearMode] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -76,10 +105,31 @@ export function App() {
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2400);
   };
 
+  const handleStyleChange = useCallback((next: GraphStyle) => {
+    setGraphStyle(next);
+    try {
+      window.localStorage.setItem(LAST_STYLE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+    api.saveLastStyle(next).catch(() => {});
+  }, []);
+
   const refreshGraph = async () => {
     try {
       const data = await api.getGraph();
       setGraph(data);
+      if (!restoredStyleRef.current) {
+        restoredStyleRef.current = true;
+        if (data.lastStyle && VALID_GRAPH_STYLES.has(data.lastStyle)) {
+          setGraphStyle(data.lastStyle);
+          try {
+            window.localStorage.setItem(LAST_STYLE_KEY, data.lastStyle);
+          } catch {
+            // ignore
+          }
+        }
+      }
       setTerminalCwd((prev) => prev || data.vaultPath);
       setError(null);
     } catch (err) {
@@ -472,7 +522,7 @@ export function App() {
                 nodes={filteredNodes}
                 edges={filteredEdges}
                 style={graphStyle}
-                onStyleChange={setGraphStyle}
+                onStyleChange={handleStyleChange}
                 selectedNodeId={selectedNodeId}
                 selectedEdgeId={selectedEdge?.id || null}
                 onSelectNode={handleSelectNode}
