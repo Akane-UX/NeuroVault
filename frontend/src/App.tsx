@@ -16,6 +16,7 @@ import {
 import { api } from './api';
 import { AnalyticsPanel } from './components/AnalyticsPanel';
 import { CanvasEditor } from './components/CanvasEditor';
+import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { FileSidebar } from './components/FileSidebar';
 import { FishTerminal } from './components/FishTerminal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
@@ -101,6 +102,7 @@ export function App() {
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [recentVaults, setRecentVaults] = useState<RecentVaultEntry[]>([]);
   const [contextPackModal, setContextPackModal] = useState<{ nodeId: string; content: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -223,15 +225,24 @@ export function App() {
         e.preventDefault();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        setQuickOpen(false);
+        setGlobalSearchOpen(false);
+        setPaletteOpen((v) => !v);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         setQuickOpen(false);
+        setPaletteOpen(false);
         setGlobalSearchOpen((v) => !v);
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setGlobalSearchOpen(false);
+        setPaletteOpen(false);
         setQuickOpen((v) => !v);
         setQuickQuery('');
       } else if (e.ctrlKey && e.key === '`') {
@@ -240,9 +251,10 @@ export function App() {
       } else if (e.key === 'Escape') {
         if (clearMode) {
           setClearMode(false);
-        } else if (quickOpen || globalSearchOpen || contextPackModal) {
+        } else if (quickOpen || globalSearchOpen || paletteOpen || contextPackModal) {
           setQuickOpen(false);
           setGlobalSearchOpen(false);
+          setPaletteOpen(false);
           setContextPackModal(null);
         } else {
           handleClearFocusAndExitEditor();
@@ -285,7 +297,7 @@ export function App() {
       window.removeEventListener('gesturestart', onGesture);
       window.removeEventListener('gesturechange', onGesture);
     };
-  }, [clearMode, quickOpen, globalSearchOpen, contextPackModal, handleClearFocusAndExitEditor]);
+  }, [clearMode, quickOpen, globalSearchOpen, paletteOpen, contextPackModal, handleClearFocusAndExitEditor]);
 
   const filteredNodes = useMemo(() => {
     if (!graph) return [];
@@ -430,6 +442,82 @@ export function App() {
       showToast(`Linked note not found: ${target}`);
     }
   }, [graph, openNoteInEditor]);
+
+  const paletteCommands = useMemo<PaletteCommand[]>(() => {
+    const cmds: PaletteCommand[] = [
+      { id: 'view-universe', category: 'View', label: 'Switch to 3D Universe', run: () => setViewMode('universe') },
+      { id: 'view-split', category: 'View', label: 'Switch to Split Editor', run: () => setViewMode('split') },
+      { id: 'view-canvas', category: 'View', label: 'Open Canvas Workspace', run: () => { setActiveCanvasPath(null); setViewMode('canvas'); } },
+      { id: 'view-projects', category: 'View', label: 'Switch to Projects Hub', run: () => setViewMode('projects') },
+      { id: 'view-analytics', category: 'View', label: 'Switch to Analytics', run: () => setViewMode('analytics') },
+      { id: 'act-search', category: 'Action', label: 'Global Full-Text Content Search', shortcut: 'Ctrl+Shift+F', run: () => setGlobalSearchOpen(true) },
+      { id: 'act-quick', category: 'Action', label: 'Quick Switcher (Jump to Node)', shortcut: 'Ctrl+K', run: () => { setQuickOpen(true); setQuickQuery(''); } },
+      { id: 'act-clear', category: 'Action', label: 'Toggle Clear Cinematic Mode', shortcut: 'C', run: () => { setViewMode('universe'); setClearMode((v) => !v); } },
+      { id: 'act-sidebar', category: 'Action', label: 'Toggle File Sidebar', run: () => setSidebarOpen((v) => !v) },
+      { id: 'act-term', category: 'Action', label: `Toggle ${shellName} Terminal`, shortcut: 'Ctrl+`', run: () => setTerminalOpen((v) => !v) },
+      { id: 'act-refresh', category: 'Action', label: 'Reload Vault Graph', run: () => { refreshGraph(); showToast('Vault graph refreshed'); } },
+      { id: 'local-0', category: 'Local', label: 'Local Graph: Show All Nodes', run: () => { setLocalDepth(0); setViewMode('universe'); } },
+      { id: 'local-1', category: 'Local', label: 'Local Graph: 1-Hop Neighborhood', run: () => { setLocalDepth(1); setViewMode('universe'); } },
+      { id: 'local-2', category: 'Local', label: 'Local Graph: 2-Hop Neighborhood', run: () => { setLocalDepth(2); setViewMode('universe'); } },
+    ];
+    const styles: { id: GraphStyle; label: string }[] = [
+      { id: 'galaxy', label: 'Galaxy (Spiral)' },
+      { id: 'orrery', label: 'Orrery (Planetary System)' },
+      { id: 'pulsar', label: 'Pulsar (Bipolar Jets)' },
+      { id: 'cosmicweb', label: 'Cosmic Web (Filaments)' },
+      { id: 'supernova', label: 'Supernova (Shockwave)' },
+      { id: 'binary', label: 'Binary Star' },
+      { id: 'space', label: 'Space (Constellations)' },
+      { id: 'normal', label: 'Normal (Rust WASM Force 3D)' },
+      { id: 'sphere', label: 'Sphere (Fibonacci Globe)' },
+      { id: 'brain', label: 'Brain (Neural Cortex)' },
+      { id: 'helix', label: 'Helix (DNA Timeline)' },
+      { id: 'tree', label: 'Tree (Hierarchy)' },
+      { id: 'torus', label: 'Torus (Magnetic)' },
+      { id: 'lattice', label: 'Lattice (Quantum Crystal)' },
+    ];
+    for (const s of styles) {
+      cmds.push({
+        id: `shape-${s.id}`,
+        category: '3D Shape',
+        label: `Layout: ${s.label}`,
+        keywords: `topology shape 3d ${s.id}`,
+        run: () => {
+          handleStyleChange(s.id);
+          setViewMode('universe');
+        },
+      });
+    }
+    for (const cn of canvasNodes) {
+      cmds.push({
+        id: `canvas-${cn.path}`,
+        category: 'Canvas',
+        label: `Open ${cn.path}`,
+        keywords: `canvas prd ${cn.title}`,
+        run: () => {
+          setActiveCanvasPath(cn.path);
+          setViewMode('canvas');
+        },
+      });
+    }
+    if (graph) {
+      for (const p of graph.projects) {
+        if (p.directory) {
+          cmds.push({
+            id: `term-${p.id}`,
+            category: 'Terminal',
+            label: `Open ${shellName} in ${p.name}`,
+            keywords: `terminal shell ${p.directory}`,
+            run: () => {
+              setTerminalCwd(p.directory);
+              setTerminalOpen(true);
+            },
+          });
+        }
+      }
+    }
+    return cmds;
+  }, [graph, canvasNodes, shellName, handleStyleChange]);
 
   const quickResults = useMemo(() => {
     if (!graph) return [];
@@ -814,6 +902,16 @@ export function App() {
               In Files
             </button>
             <button
+              onClick={() => {
+                setQuickOpen(false);
+                setPaletteOpen(true);
+              }}
+              className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 shrink-0 cursor-pointer"
+              title="Open Command Palette (Ctrl+Shift+P)"
+            >
+              Commands
+            </button>
+            <button
               onClick={() => setQuickOpen(false)}
               aria-label="Close quick switcher"
               className="text-zinc-400 hover:text-zinc-100 cursor-pointer"
@@ -858,6 +956,13 @@ export function App() {
           openNoteByPath(match.path);
           setFocusRequest({ nodeId: match.nodeId, nonce: Date.now() });
         }}
+      />
+
+      {/* Command Palette (Ctrl+Shift+P) */}
+      <CommandPalette
+        open={paletteOpen}
+        commands={paletteCommands}
+        onClose={() => setPaletteOpen(false)}
       />
 
       {/* AI Context Pack Modal */}
