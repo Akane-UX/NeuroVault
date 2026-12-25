@@ -70,6 +70,12 @@ func TestVaultManagerCoreWorkflows(t *testing.T) {
 		t.Fatalf("expected 2 tasks done after toggle, got %d", mgr.GetGraph().Analytics.TaskDone)
 	}
 
+	// Full-Text Content Search
+	hits := mgr.SearchContent("Alpha", 20)
+	if len(hits) == 0 {
+		t.Fatalf("expected full-text search hits for Alpha, got 0")
+	}
+
 	// Path traversal guard
 	if _, err := mgr.GetNote("../../etc/passwd"); err == nil {
 		t.Fatalf("expected path traversal error")

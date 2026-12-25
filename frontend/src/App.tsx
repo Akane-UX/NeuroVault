@@ -18,6 +18,7 @@ import { AnalyticsPanel } from './components/AnalyticsPanel';
 import { CanvasEditor } from './components/CanvasEditor';
 import { FileSidebar } from './components/FileSidebar';
 import { FishTerminal } from './components/FishTerminal';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { MarkdownEditor } from './components/MarkdownEditor';
 import { ProjectHub } from './components/ProjectHub';
@@ -97,6 +98,7 @@ export function App() {
 
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [contextPackModal, setContextPackModal] = useState<{ nodeId: string; content: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -205,8 +207,15 @@ export function App() {
         e.preventDefault();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setQuickOpen(false);
+        setGlobalSearchOpen((v) => !v);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setGlobalSearchOpen(false);
         setQuickOpen((v) => !v);
         setQuickQuery('');
       } else if (e.ctrlKey && e.key === '`') {
@@ -215,8 +224,9 @@ export function App() {
       } else if (e.key === 'Escape') {
         if (clearMode) {
           setClearMode(false);
-        } else if (quickOpen || contextPackModal) {
+        } else if (quickOpen || globalSearchOpen || contextPackModal) {
           setQuickOpen(false);
+          setGlobalSearchOpen(false);
           setContextPackModal(null);
         } else {
           handleClearFocusAndExitEditor();
@@ -259,7 +269,7 @@ export function App() {
       window.removeEventListener('gesturestart', onGesture);
       window.removeEventListener('gesturechange', onGesture);
     };
-  }, [clearMode, quickOpen, contextPackModal, handleClearFocusAndExitEditor]);
+  }, [clearMode, quickOpen, globalSearchOpen, contextPackModal, handleClearFocusAndExitEditor]);
 
   const filteredNodes = useMemo(() => {
     if (!graph) return [];
@@ -766,6 +776,16 @@ export function App() {
               />
             )}
             <button
+              onClick={() => {
+                setQuickOpen(false);
+                setGlobalSearchOpen(true);
+              }}
+              className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 shrink-0 cursor-pointer"
+              title="Search inside all file contents (Ctrl+Shift+F)"
+            >
+              In Files
+            </button>
+            <button
               onClick={() => setQuickOpen(false)}
               aria-label="Close quick switcher"
               className="text-zinc-400 hover:text-zinc-100 cursor-pointer"
@@ -801,6 +821,16 @@ export function App() {
           </div>
         </div>
       </div>
+
+      {/* Global Full-Text Search Modal (Ctrl+Shift+F) */}
+      <GlobalSearchModal
+        open={globalSearchOpen}
+        onClose={() => setGlobalSearchOpen(false)}
+        onSelectMatch={(match) => {
+          openNoteByPath(match.path);
+          setFocusRequest({ nodeId: match.nodeId, nonce: Date.now() });
+        }}
+      />
 
       {/* AI Context Pack Modal */}
       {contextPackModal && (

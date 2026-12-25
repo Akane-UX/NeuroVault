@@ -159,3 +159,12 @@ type VaultEvent struct {
 	NodeIDs   []string `json:"nodeIds,omitempty"`
 	Timestamp int64    `json:"timestamp"`
 }
+
+type SearchMatch struct {
+	NodeID  string `json:"nodeId"`
+	Path    string `json:"path"`
+	Title   string `json:"title"`
+	Type    string `json:"type"`
+	Line    int    `json:"line"`
+	Snippet string `json:"snippet"`
+}

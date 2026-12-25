@@ -1108,6 +1108,75 @@ func (m *Manager) SaveLastStyle(style string) error {
 	return nil
 }
 
+// SearchContent performs a case-insensitive full-text search across all indexed vault files.
+func (m *Manager) SearchContent(query string, limit int) []SearchMatch {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		return []SearchMatch{}
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 60
+	}
+
+	m.mu.RLock()
+	vaultPath := m.vaultPath
+	nodes := make([]Node, len(m.graph.Nodes))
+	copy(nodes, m.graph.Nodes)
+	m.mu.RUnlock()
+
+	results := make([]SearchMatch, 0, 24)
+	for _, n := range nodes {
+		if len(results) >= limit {
+			break
+		}
+		full := filepath.Join(vaultPath, filepath.FromSlash(n.Path))
+		raw, err := os.ReadFile(full)
+		if err != nil {
+			continue
+		}
+		lines := strings.Split(string(raw), "\n")
+		fileMatches := 0
+		for idx, line := range lines {
+			lower := strings.ToLower(line)
+			pos := strings.Index(lower, q)
+			if pos < 0 {
+				continue
+			}
+			snippet := strings.TrimSpace(line)
+			if len(snippet) > 160 {
+				start := pos - 48
+				if start < 0 {
+					start = 0
+				}
+				end := start + 150
+				if end > len(line) {
+					end = len(line)
+				}
+				snippet = strings.TrimSpace(line[start:end])
+				if start > 0 {
+					snippet = "..." + snippet
+				}
+				if end < len(line) {
+					snippet = snippet + "..."
+				}
+			}
+			results = append(results, SearchMatch{
+				NodeID:  n.ID,
+				Path:    n.Path,
+				Title:   n.Title,
+				Type:    n.Type,
+				Line:    idx + 1,
+				Snippet: snippet,
+			})
+			fileMatches++
+			if fileMatches >= 3 || len(results) >= limit {
+				break
+			}
+		}
+	}
+	return results
+}
+
 func (m *Manager) ToggleTask(relPath string, lineNumber int, done bool) error {
 	m.mu.Lock()
 	full, err := m.safeJoin(relPath)

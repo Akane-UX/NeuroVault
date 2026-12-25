@@ -1,4 +1,4 @@
-import type { CameraBookmark, GraphData, PathResult } from './types';
+import type { CameraBookmark, GraphData, PathResult, SearchMatch } from './types';
 
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -107,4 +107,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ style }),
     }),
+
+  searchContent: (q: string, limit = 60) =>
+    jsonFetch<{ query: string; matches: SearchMatch[] }>(
+      `/api/search?q=${encodeURIComponent(q)}&limit=${limit}`
+    ),
 };

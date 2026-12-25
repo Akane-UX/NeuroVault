@@ -145,6 +145,15 @@ export interface PathResult {
   hops: number;
 }
 
+export interface SearchMatch {
+  nodeId: string;
+  path: string;
+  title: string;
+  type: string;
+  line: number;
+  snippet: string;
+}
+
 export const NODE_TYPE_COLORS: Record<string, string> = {
   moc: '#f59e0b',      // amber gold
   project: '#22d3ee',  // electric cyan

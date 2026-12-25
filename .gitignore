@@ -2,6 +2,7 @@ neurovault
 frontend/node_modules/
 frontend/dist/*
 !frontend/dist/index.html
+frontend/tsconfig.tsbuildinfo
 rust/neurovault-layout-wasm/target/
 .DS_Store
 *.log

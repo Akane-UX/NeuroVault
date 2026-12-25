@@ -273,6 +273,13 @@ func (s *Server) registerRoutes() {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "style": req.Style})
 	})
 
+	s.mux.HandleFunc("/api/search", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query().Get("q")
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		matches := s.vault.SearchContent(q, limit)
+		writeJSON(w, http.StatusOK, map[string]any{"query": q, "matches": matches})
+	})
+
 	// Local MCP / AI Agent Tool Bridge
 	s.mux.HandleFunc("/api/mcp/tools", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
