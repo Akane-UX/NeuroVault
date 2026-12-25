@@ -2,19 +2,23 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Copy,
+  Download,
   ExternalLink,
   FileText,
   FolderPlus,
   Grid,
   LayoutDashboard,
+  LayoutGrid,
   Link2,
   Maximize2,
   Plus,
+  Redo2,
   Save,
   Search,
   SquareDashed,
   Trash2,
   Type,
+  Undo2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -517,6 +521,53 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   const [newCanvasName, setNewCanvasName] = useState('');
   const [filePickerModal, setFilePickerModal] = useState(false);
   const [filePickerQuery, setFilePickerQuery] = useState('');
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+
+  // Undo / Redo snapshot stacks (capped at 50 entries)
+  const historyRef = useRef<{ past: CanvasDoc[]; future: CanvasDoc[] }>({ past: [], future: [] });
+  const [, setHistTick] = useState(0);
+
+  const pushHistory = useCallback(() => {
+    const snapDoc: CanvasDoc = {
+      nodes: docRef.current.nodes.map((n) => ({ ...n })),
+      edges: docRef.current.edges.map((e) => ({ ...e })),
+    };
+    const past = historyRef.current.past;
+    past.push(snapDoc);
+    if (past.length > 50) past.shift();
+    historyRef.current.future = [];
+    setHistTick((t) => t + 1);
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    const prev = historyRef.current.past.pop();
+    if (!prev) return;
+    historyRef.current.future.push({
+      nodes: docRef.current.nodes.map((n) => ({ ...n })),
+      edges: docRef.current.edges.map((e) => ({ ...e })),
+    });
+    setDoc(prev);
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setEditingNodeId(null);
+    setDirty(true);
+    setHistTick((t) => t + 1);
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    const next = historyRef.current.future.pop();
+    if (!next) return;
+    historyRef.current.past.push({
+      nodes: docRef.current.nodes.map((n) => ({ ...n })),
+      edges: docRef.current.edges.map((e) => ({ ...e })),
+    });
+    setDoc(next);
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setEditingNodeId(null);
+    setDirty(true);
+    setHistTick((t) => t + 1);
+  }, []);
 
   // Zero-React-Rerender Viewport: stored in ref, painted via requestAnimationFrame directly on DOM!
   const viewportRef = useRef({ panX: 120, panY: 120, zoom: 0.8 });
@@ -645,6 +696,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setEditingNodeId(null);
+    historyRef.current = { past: [], future: [] };
+    setHistTick((t) => t + 1);
 
     api
       .getNote(activeCanvasPath)
@@ -691,6 +744,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
 
   const deleteSelection = useCallback(() => {
     if (selectedNodeId) {
+      pushHistory();
       setDoc((prev) => ({
         nodes: prev.nodes.filter((n) => n.id !== selectedNodeId),
         edges: prev.edges.filter((e) => e.fromNode !== selectedNodeId && e.toNode !== selectedNodeId),
@@ -699,6 +753,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       setEditingNodeId(null);
       setDirty(true);
     } else if (selectedEdgeId) {
+      pushHistory();
       setDoc((prev) => ({
         ...prev,
         edges: prev.edges.filter((e) => e.id !== selectedEdgeId),
@@ -707,7 +762,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       setEditingEdgeLabelId(null);
       setDirty(true);
     }
-  }, [selectedNodeId, selectedEdgeId]);
+  }, [selectedNodeId, selectedEdgeId, pushHistory]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -718,6 +773,17 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (selectedNodeId || selectedEdgeId) {
           e.preventDefault();
@@ -729,11 +795,12 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
         setEditingNodeId(null);
         setEditingEdgeLabelId(null);
         setConnecting(null);
+        setExportMenuOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleSave, deleteSelection, selectedNodeId, selectedEdgeId]);
+  }, [handleSave, handleUndo, handleRedo, deleteSelection, selectedNodeId, selectedEdgeId]);
 
   const screenToWorld = useCallback((clientX: number, clientY: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -797,6 +864,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setEditingNodeId(null);
+    historyRef.current = { past: [], future: [] };
+    setHistTick((t) => t + 1);
     setEditingEdgeLabelId(null);
     dragRef.current = {
       kind: 'pan',
@@ -814,6 +883,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     setSelectedNodeId(node.id);
     setSelectedEdgeId(null);
     setEditingEdgeLabelId(null);
+    pushHistory();
 
     const origPositions = new Map<string, { x: number; y: number }>();
     origPositions.set(node.id, { x: node.x, y: node.y });
@@ -853,6 +923,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   const handleResizePointerDown = useCallback((e: React.PointerEvent, node: CanvasNode) => {
     e.stopPropagation();
     setSelectedNodeId(node.id);
+    pushHistory();
     dragRef.current = {
       kind: 'resize',
       nodeId: node.id,
@@ -960,6 +1031,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           toSide: inferred.toSide,
           toEnd: 'arrow',
         };
+        pushHistory();
         setDoc((prev) => ({ ...prev, edges: [...prev.edges, newEdge] }));
         setSelectedEdgeId(newEdge.id);
         setSelectedNodeId(null);
@@ -980,6 +1052,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   };
 
   const addNode = (partial: Omit<CanvasNode, 'id' | 'x' | 'y'>) => {
+    pushHistory();
     const existingIds = new Set([
       ...docRef.current.nodes.map((n) => n.id),
       ...docRef.current.edges.map((e) => e.id),
@@ -1006,6 +1079,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     if (!selectedNodeId) return;
     const orig = doc.nodes.find((n) => n.id === selectedNodeId);
     if (!orig) return;
+    pushHistory();
     const existingIds = new Set([...doc.nodes.map((n) => n.id), ...doc.edges.map((e) => e.id)]);
     const copy: CanvasNode = {
       ...orig,
@@ -1047,6 +1121,167 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
     setSelectedNodeId(null);
     setEditingEdgeLabelId(id);
   }, []);
+
+  const handleAutoLayout = () => {
+    const curNodes = docRef.current.nodes;
+    const curEdges = docRef.current.edges;
+    if (curNodes.length === 0) return;
+    pushHistory();
+
+    const groups = curNodes.filter((n) => n.type === 'group');
+    const cards = curNodes.filter((n) => n.type !== 'group');
+
+    // Remember which cards belonged to which group before moving
+    const groupChildren = new Map<string, string[]>();
+    for (const g of groups) {
+      const kids: string[] = [];
+      for (const c of cards) {
+        const cx = c.x + c.width / 2;
+        const cy = c.y + c.height / 2;
+        if (cx >= g.x && cx <= g.x + g.width && cy >= g.y && cy <= g.y + g.height) {
+          kids.push(c.id);
+        }
+      }
+      groupChildren.set(g.id, kids);
+    }
+
+    // BFS topological layering for cards
+    const cardIds = new Set(cards.map((c) => c.id));
+    const inDeg = new Map<string, number>();
+    const outAdj = new Map<string, string[]>();
+    for (const c of cards) {
+      inDeg.set(c.id, 0);
+      outAdj.set(c.id, []);
+    }
+    for (const e of curEdges) {
+      if (cardIds.has(e.fromNode) && cardIds.has(e.toNode) && e.fromNode !== e.toNode) {
+        inDeg.set(e.toNode, (inDeg.get(e.toNode) || 0) + 1);
+        outAdj.get(e.fromNode)!.push(e.toNode);
+      }
+    }
+
+    const layerMap = new Map<string, number>();
+    const queue: string[] = [];
+    for (const c of cards) {
+      if ((inDeg.get(c.id) || 0) === 0) {
+        layerMap.set(c.id, 0);
+        queue.push(c.id);
+      }
+    }
+    if (queue.length === 0 && cards.length > 0) {
+      layerMap.set(cards[0].id, 0);
+      queue.push(cards[0].id);
+    }
+    let head = 0;
+    while (head < queue.length) {
+      const u = queue[head++];
+      const uLayer = layerMap.get(u) || 0;
+      for (const v of outAdj.get(u) || []) {
+        if (!layerMap.has(v)) {
+          layerMap.set(v, uLayer + 1);
+          queue.push(v);
+        }
+      }
+    }
+    let maxLayer = 0;
+    for (const l of layerMap.values()) maxLayer = Math.max(maxLayer, l);
+    for (const c of cards) {
+      if (!layerMap.has(c.id)) {
+        layerMap.set(c.id, maxLayer + 1);
+      }
+    }
+
+    const columns = new Map<number, CanvasNode[]>();
+    for (const c of cards) {
+      const col = layerMap.get(c.id) || 0;
+      const arr = columns.get(col) || [];
+      arr.push(c);
+      columns.set(col, arr);
+    }
+
+    const sortedCols = Array.from(columns.keys()).sort((a, b) => a - b);
+    const placed = new Map<string, CanvasNode>();
+    let curX = 0;
+    for (const colIdx of sortedCols) {
+      const colCards = columns.get(colIdx) || [];
+      let colMaxW = 0;
+      let curY = 0;
+      for (const c of colCards) {
+        placed.set(c.id, { ...c, x: snap(curX), y: snap(curY) });
+        curY += c.height + 48;
+        colMaxW = Math.max(colMaxW, c.width);
+      }
+      curX += colMaxW + 100;
+    }
+
+    const nextGroups = groups.map((g) => {
+      const kids = (groupChildren.get(g.id) || [])
+        .map((id) => placed.get(id))
+        .filter((n): n is CanvasNode => Boolean(n));
+      if (kids.length === 0) return g;
+      let minX = Infinity,
+        minY = Infinity,
+        maxX = -Infinity,
+        maxY = -Infinity;
+      for (const k of kids) {
+        minX = Math.min(minX, k.x);
+        minY = Math.min(minY, k.y);
+        maxX = Math.max(maxX, k.x + k.width);
+        maxY = Math.max(maxY, k.y + k.height);
+      }
+      const pad = 36;
+      return {
+        ...g,
+        x: snap(minX - pad),
+        y: snap(minY - pad),
+        width: snap(maxX - minX + pad * 2),
+        height: snap(maxY - minY + pad * 2),
+      };
+    });
+
+    const nextNodes: CanvasNode[] = [
+      ...nextGroups,
+      ...cards.map((c) => placed.get(c.id) || c),
+    ];
+    setDoc((prev) => ({ ...prev, nodes: nextNodes }));
+    setDirty(true);
+    window.setTimeout(() => fitToView(nextNodes), 20);
+  };
+
+  const handleExport = (format: 'svg' | 'png') => {
+    setExportMenuOpen(false);
+    const svgStr = buildCanvasExportSVG(docRef.current);
+    const baseName = (activeCanvasPath || 'canvas').split('/').pop()?.replace(/\.canvas$/i, '') || 'canvas';
+    if (format === 'svg') {
+      const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      triggerDownload(blob, `${baseName}.svg`);
+      return;
+    }
+    // Render SVG onto 2x offscreen canvas for crisp PNG download
+    const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.min(4096, img.width * scale);
+      canvas.height = Math.min(4096, img.height * scale);
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#08090d';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((pngBlob) => {
+          if (pngBlob) triggerDownload(pngBlob, `${baseName}.png`);
+          URL.revokeObjectURL(url);
+        }, 'image/png');
+      } else {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  };
 
   const handleCreateNewCanvas = async () => {
     const clean = newCanvasName.trim().replace(/\.canvas$/i, '');
@@ -1327,8 +1562,63 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
           </button>
         </div>
 
-        {/* Right: Zoom, Grid, Fit, Save */}
+        {/* Right: Undo/Redo, Auto-Layout, Export, Zoom, Grid, Fit, Save */}
         <div className="flex items-center gap-1.5">
+          <div className="flex items-center bg-white/[0.04] rounded-lg border border-white/[0.08] overflow-hidden">
+            <button
+              onClick={handleUndo}
+              disabled={historyRef.current.past.length === 0}
+              className="p-1.5 text-zinc-400 hover:text-white hover:bg-white/[0.07] disabled:opacity-30 cursor-pointer"
+              title="Undo (Ctrl+Z)"
+            >
+              <Undo2 className="size-3.5" />
+            </button>
+            <button
+              onClick={handleRedo}
+              disabled={historyRef.current.future.length === 0}
+              className="p-1.5 text-zinc-400 hover:text-white hover:bg-white/[0.07] border-l border-white/[0.08] disabled:opacity-30 cursor-pointer"
+              title="Redo (Ctrl+Shift+Z)"
+            >
+              <Redo2 className="size-3.5" />
+            </button>
+          </div>
+
+          <button
+            onClick={handleAutoLayout}
+            disabled={doc.nodes.length === 0}
+            className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 hover:text-white disabled:opacity-35 cursor-pointer"
+            title="Auto-Layout Cards (Undoable with Ctrl+Z)"
+          >
+            <LayoutGrid className="size-3.5" />
+          </button>
+
+          <div className="relative">
+            <button
+              onClick={() => setExportMenuOpen((v) => !v)}
+              disabled={doc.nodes.length === 0}
+              className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 hover:text-white disabled:opacity-35 cursor-pointer"
+              title="Export Canvas (SVG / PNG)"
+            >
+              <Download className="size-3.5" />
+            </button>
+            {exportMenuOpen && (
+              <div className="absolute right-0 mt-1.5 w-36 rounded-lg bg-[#11141b] border border-white/15 p-1 shadow-2xl z-30 text-xs">
+                <button
+                  onClick={() => handleExport('svg')}
+                  className="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/[0.08] text-zinc-200 cursor-pointer"
+                >
+                  Export as SVG
+                </button>
+                <button
+                  onClick={() => handleExport('png')}
+                  className="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/[0.08] text-zinc-200 cursor-pointer"
+                >
+                  Export as PNG
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="flex items-center bg-white/[0.04] rounded-lg border border-white/[0.08] overflow-hidden">
             <button
               onClick={() => zoomStepButton(1 / 1.18)}
@@ -1663,4 +1953,125 @@ function renderInline(
     }
     return <React.Fragment key={idx}>{p}</React.Fragment>;
   });
+}
+
+function escapeXml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function buildCanvasExportSVG(doc: CanvasDoc): string {
+  if (doc.nodes.length === 0) {
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="800" height="400" fill="#08090d"/></svg>';
+  }
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
+  for (const n of doc.nodes) {
+    minX = Math.min(minX, n.x);
+    minY = Math.min(minY, n.y - (n.type === 'group' ? 28 : 0));
+    maxX = Math.max(maxX, n.x + n.width);
+    maxY = Math.max(maxY, n.y + n.height);
+  }
+  const pad = 48;
+  const vx = Math.floor(minX - pad);
+  const vy = Math.floor(minY - pad);
+  const vw = Math.max(400, Math.ceil(maxX - minX + pad * 2));
+  const vh = Math.max(300, Math.ceil(maxY - minY + pad * 2));
+
+  const nodeMap = new Map<string, CanvasNode>();
+  for (const n of doc.nodes) nodeMap.set(n.id, n);
+
+  const parts: string[] = [];
+  parts.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${vw} ${vh}" width="${vw}" height="${vh}">`
+  );
+  parts.push(`<defs>`);
+  parts.push(
+    `<marker id="exp-arr" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M 0 1 L 8 5 L 0 9 z" fill="#9ca3af"/></marker>`
+  );
+  parts.push(`</defs>`);
+  parts.push(`<rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#08090d"/>`);
+
+  // Groups first
+  for (const n of doc.nodes.filter((x) => x.type === 'group')) {
+    const col = resolveColor(n.color);
+    parts.push(
+      `<rect x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="12" fill="${col.bg}" stroke="${col.border}" stroke-width="1.5" stroke-dasharray="6 4"/>`
+    );
+    if (n.label) {
+      parts.push(
+        `<text x="${n.x + 10}" y="${n.y - 10}" fill="#e4e4e7" font-family="-apple-system, sans-serif" font-size="13" font-weight="600">${escapeXml(n.label)}</text>`
+      );
+    }
+  }
+
+  // Edges
+  for (const e of doc.edges) {
+    const a = nodeMap.get(e.fromNode);
+    const b = nodeMap.get(e.toNode);
+    if (!a || !b) continue;
+    const inf = inferSides(a, b);
+    const s1 = e.fromSide || inf.fromSide;
+    const s2 = e.toSide || inf.toSide;
+    const { d, midX, midY } = buildEdgePath(getSideAnchor(a, s1), s1, getSideAnchor(b, s2), s2);
+    const col = resolveColor(e.color);
+    parts.push(
+      `<path d="${d}" fill="none" stroke="${col.stroke}" stroke-width="1.8" marker-end="url(#exp-arr)"/>`
+    );
+    if (e.label) {
+      const pw = Math.max(44, Math.min(220, e.label.length * 6.8 + 18));
+      parts.push(
+        `<rect x="${midX - pw / 2}" y="${midY - 11}" width="${pw}" height="22" rx="11" fill="#0e1016" stroke="rgba(255,255,255,0.18)"/>`
+      );
+      parts.push(
+        `<text x="${midX}" y="${midY + 3.5}" text-anchor="middle" fill="#e4e4e7" font-family="-apple-system, sans-serif" font-size="11">${escapeXml(e.label)}</text>`
+      );
+    }
+  }
+
+  // Non-group cards
+  for (const n of doc.nodes.filter((x) => x.type !== 'group')) {
+    const col = resolveColor(n.color);
+    const fill = n.color ? col.bg : '#11141b';
+    parts.push(
+      `<rect x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="12" fill="${fill}" stroke="${col.border}" stroke-width="1.5"/>`
+    );
+    const rawText =
+      n.type === 'text'
+        ? n.text || ''
+        : n.type === 'file'
+          ? `FILE: ${n.file || ''}`
+          : `LINK: ${n.url || ''}`;
+    const maxChars = Math.max(18, Math.floor((n.width - 28) / 6.8));
+    const lines = rawText
+      .split('\n')
+      .slice(0, Math.max(2, Math.floor((n.height - 28) / 18)));
+    lines.forEach((ln, idx) => {
+      const clean = ln.replace(/^#+\s*/, '').slice(0, maxChars);
+      const isHeading = ln.startsWith('#');
+      parts.push(
+        `<text x="${n.x + 14}" y="${n.y + 24 + idx * 18}" fill="${isHeading ? '#f4f4f5' : '#d4d4d8'}" font-family="-apple-system, sans-serif" font-size="${isHeading ? 13 : 11.5}" font-weight="${isHeading ? 600 : 400}">${escapeXml(clean)}</text>`
+      );
+    });
+  }
+
+  parts.push(`</svg>`);
+  return parts.join('\n');
 }
