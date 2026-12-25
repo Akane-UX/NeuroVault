@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Clock,
   Copy,
   Cpu,
+  Crosshair,
+  FileEdit,
   Network,
   Route,
   Sparkles,
@@ -11,18 +14,30 @@ import {
 import { api } from '../api';
 import type { GraphAnalytics, MemoryNode, PathResult } from '../types';
 
+export interface ActivityFeedItem {
+  nodeId: string;
+  title: string;
+  path: string;
+  timestamp: string;
+  source: 'live' | 'vault';
+}
+
 interface AnalyticsPanelProps {
   analytics: GraphAnalytics;
   nodes: MemoryNode[];
+  liveActivity?: ActivityFeedItem[];
   onHighlightPath: (nodeIds: string[]) => void;
   onFocusNode: (nodeId: string) => void;
+  onOpenEditor?: (node: MemoryNode) => void;
 }
 
 export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
   analytics,
   nodes,
+  liveActivity = [],
   onHighlightPath,
   onFocusNode,
+  onOpenEditor,
 }) => {
   const [fromNode, setFromNode] = useState(nodes[0]?.id || '');
   const [toNode, setToNode] = useState(nodes[1]?.id || '');
@@ -57,6 +72,30 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
 
   const orphanCount = analytics.orphanNodes?.length || 0;
   const brokenCount = analytics.brokenLinks?.length || 0;
+
+  const recentFeed = useMemo<ActivityFeedItem[]>(() => {
+    const seen = new Set<string>();
+    const out: ActivityFeedItem[] = [];
+    for (const item of liveActivity) {
+      if (seen.has(item.nodeId)) continue;
+      seen.add(item.nodeId);
+      out.push(item);
+    }
+    const sorted = [...nodes].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    for (const n of sorted) {
+      if (out.length >= 20) break;
+      if (seen.has(n.id)) continue;
+      seen.add(n.id);
+      out.push({
+        nodeId: n.id,
+        title: n.title,
+        path: n.path,
+        timestamp: n.updatedAt || n.createdAt || '',
+        source: 'vault',
+      });
+    }
+    return out;
+  }, [liveActivity, nodes]);
 
   return (
     <div className="h-full overflow-y-auto p-6 bg-[#0a0b0f] text-zinc-100 space-y-5">
@@ -284,6 +323,71 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                 ))}
               </div>
             </div>
+          )}
+        </div>
+      </div>
+
+      {/* AI Memory Activity Feed (Recent Changes & Live fsnotify Events) */}
+      <div className="rounded-xl bg-[#111318] border border-white/[0.08] p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+            <Clock className="size-3.5 text-zinc-400" />
+            <span>AI Memory Activity Feed</span>
+          </div>
+          <span className="text-[11px] font-mono text-zinc-500">
+            {liveActivity.length > 0 ? `${liveActivity.length} live updates` : 'Recent changes'}
+          </span>
+        </div>
+
+        <div className="divide-y divide-white/[0.05] max-h-72 overflow-y-auto">
+          {recentFeed.map((item) => {
+            const nodeObj = nodes.find((n) => n.id === item.nodeId);
+            const timeLabel = item.timestamp ? item.timestamp.replace('T', ' ').slice(0, 16) : '';
+            return (
+              <div
+                key={`${item.source}:${item.nodeId}:${item.timestamp}`}
+                className="py-2 flex items-center justify-between gap-3 text-xs"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-zinc-200 truncate">{item.title}</span>
+                    {item.source === 'live' && (
+                      <span className="text-[9.5px] font-mono uppercase px-1.5 py-0.5 rounded bg-white/[0.1] text-zinc-100 shrink-0">
+                        Live
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[10.5px] font-mono text-zinc-500 truncate mt-0.5">
+                    {item.path}
+                    {timeLabel ? ` · ${timeLabel}` : ''}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {nodeObj && onOpenEditor && (
+                    <button
+                      onClick={() => onOpenEditor(nodeObj)}
+                      className="px-2 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 hover:text-zinc-100 text-[11px] flex items-center gap-1 transition cursor-pointer"
+                      title="Open in Editor / Canvas"
+                    >
+                      <FileEdit className="size-3" />
+                      <span className="hidden sm:inline">Open</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={() => onFocusNode(item.nodeId)}
+                    className="px-2 py-1 rounded-md bg-white/[0.08] hover:bg-white/[0.14] text-zinc-200 text-[11px] flex items-center gap-1 transition cursor-pointer"
+                    title="Fly to Node in 3D"
+                  >
+                    <Crosshair className="size-3" />
+                    <span>3D</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+          {recentFeed.length === 0 && (
+            <div className="py-4 text-xs text-zinc-500">No recent vault activity recorded yet.</div>
           )}
         </div>
       </div>

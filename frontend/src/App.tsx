@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from './api';
-import { AnalyticsPanel } from './components/AnalyticsPanel';
+import { AnalyticsPanel, type ActivityFeedItem } from './components/AnalyticsPanel';
 import { CanvasEditor } from './components/CanvasEditor';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { FileSidebar } from './components/FileSidebar';
@@ -88,6 +88,7 @@ export function App() {
   const [focusRequest, setFocusRequest] = useState<{ nodeId: string; nonce: number } | null>(null);
   const [highlightedPath, setHighlightedPath] = useState<string[]>([]);
   const [pulseNodeIds, setPulseNodeIds] = useState<string[]>([]);
+  const [liveActivity, setLiveActivity] = useState<ActivityFeedItem[]>([]);
   const [liveConnected, setLiveConnected] = useState(false);
 
   const [editorPath, setEditorPath] = useState<string | null>(null);
@@ -186,6 +187,17 @@ export function App() {
         const msg = JSON.parse(ev.data);
         if (msg.nodeIds?.length) {
           setPulseNodeIds(msg.nodeIds);
+          const ts = new Date().toISOString();
+          setLiveActivity((prev) => {
+            const added: ActivityFeedItem[] = (msg.nodeIds as string[]).map((id) => ({
+              nodeId: id,
+              title: id.split('/').pop() || id,
+              path: id.endsWith('.canvas') ? id : `${id}.md`,
+              timestamp: ts,
+              source: 'live',
+            }));
+            return [...added, ...prev].slice(0, 40);
+          });
         }
         refreshGraph();
       } catch {
@@ -728,6 +740,7 @@ export function App() {
               <AnalyticsPanel
                 analytics={graph.analytics}
                 nodes={graph.nodes}
+                liveActivity={liveActivity}
                 onHighlightPath={(ids) => {
                   setHighlightedPath(ids);
                   if (ids.length > 0) {
@@ -736,6 +749,7 @@ export function App() {
                   }
                 }}
                 onFocusNode={handleFocusNode3D}
+                onOpenEditor={openNoteInEditor}
               />
             </div>
           )}
