@@ -73,6 +73,7 @@ export function App() {
   const restoredStyleRef = React.useRef(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [clearMode, setClearMode] = useState(false);
+  const [localDepth, setLocalDepth] = useState<0 | 1 | 2>(0);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalCwd, setTerminalCwd] = useState('');
 
@@ -547,6 +548,8 @@ export function App() {
                 rightHudOffset={clearMode ? '0px' : viewMode === 'split' ? '50%' : inspectorOpen ? '21rem' : '0px'}
                 clearMode={clearMode}
                 onExitClearMode={() => setClearMode(false)}
+                localDepth={localDepth}
+                onLocalDepthChange={setLocalDepth}
               />
             </div>
           )}

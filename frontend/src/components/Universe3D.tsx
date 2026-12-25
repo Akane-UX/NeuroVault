@@ -9,6 +9,7 @@ import {
   Compass,
   Dna,
   Flame,
+  Focus,
   GitFork,
   Globe,
   Grid3x3,
@@ -54,6 +55,8 @@ interface Universe3DProps {
   rightHudOffset?: string;
   clearMode?: boolean;
   onExitClearMode?: () => void;
+  localDepth?: 0 | 1 | 2;
+  onLocalDepthChange?: (d: 0 | 1 | 2) => void;
 }
 
 type LabelMode = 'off' | 'core' | 'subnodes';
@@ -284,6 +287,8 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
   rightHudOffset = '0px',
   clearMode = false,
   onExitClearMode,
+  localDepth: localDepthProp,
+  onLocalDepthChange,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
@@ -291,6 +296,12 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
 
   const [autoRotate, setAutoRotate] = useState(true);
   const [labelMode, setLabelMode] = useState<LabelMode>('off');
+  const [localDepthInternal, setLocalDepthInternal] = useState<0 | 1 | 2>(0);
+  const localDepth = localDepthProp ?? localDepthInternal;
+  const setLocalDepth = (d: 0 | 1 | 2) => {
+    setLocalDepthInternal(d);
+    onLocalDepthChange?.(d);
+  };
   const [nodeScale, setNodeScale] = useState(1.0);
   const [tourActive, setTourActive] = useState(false);
   const [hoveredNode, setHoveredNode] = useState<MemoryNode | null>(null);
@@ -312,10 +323,37 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     return sortedTimestamps.min + (span * timeProgress) / 100;
   }, [timeProgress, sortedTimestamps]);
 
+  const localNeighborhoodSet = useMemo(() => {
+    if (localDepth === 0 || !selectedNodeId) return null;
+    const visited = new Set<string>([selectedNodeId]);
+    let frontier = [selectedNodeId];
+    for (let hop = 0; hop < localDepth && frontier.length > 0; hop++) {
+      const next: string[] = [];
+      const frontierSet = new Set(frontier);
+      for (const e of edges) {
+        if (frontierSet.has(e.source) && !visited.has(e.target)) {
+          visited.add(e.target);
+          next.push(e.target);
+        } else if (frontierSet.has(e.target) && !visited.has(e.source)) {
+          visited.add(e.source);
+          next.push(e.source);
+        }
+      }
+      frontier = next;
+    }
+    return visited;
+  }, [localDepth, selectedNodeId, edges]);
+
   const visibleNodes = useMemo(() => {
-    if (timeProgress >= 100) return nodes;
-    return nodes.filter((n) => new Date(n.createdAt).getTime() <= cutoffTime);
-  }, [nodes, timeProgress, cutoffTime]);
+    let base = nodes;
+    if (timeProgress < 100) {
+      base = base.filter((n) => new Date(n.createdAt).getTime() <= cutoffTime);
+    }
+    if (localNeighborhoodSet) {
+      base = base.filter((n) => localNeighborhoodSet.has(n.id));
+    }
+    return base;
+  }, [nodes, timeProgress, cutoffTime, localNeighborhoodSet]);
 
   const visibleNodeSet = useMemo(() => new Set(visibleNodes.map((n) => n.id)), [visibleNodes]);
 
@@ -1648,6 +1686,37 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
                 }
               >
                 {m.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Local Graph Neighborhood Filter (All / 1-Hop / 2-Hop) */}
+          <div className="nv-panel rounded-lg p-0.5 flex items-center text-[11px]" role="group" aria-label="Local graph depth">
+            <span className="px-1.5 text-zinc-500 flex items-center" title="Local Graph (select a node to isolate neighbors)">
+              <Focus className="size-3" />
+            </span>
+            {(
+              [
+                { d: 0 as const, label: 'All' },
+                { d: 1 as const, label: '1-Hop' },
+                { d: 2 as const, label: '2-Hop' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.d}
+                onClick={() => setLocalDepth(opt.d)}
+                className={`px-2 py-1 rounded-md transition duration-100 ease-out cursor-pointer ${
+                  localDepth === opt.d
+                    ? 'bg-white/[0.12] text-zinc-100 border border-white/15'
+                    : 'text-zinc-400 hover:text-zinc-100 border border-transparent'
+                }`}
+                title={
+                  opt.d === 0
+                    ? 'Show entire vault graph'
+                    : `Isolate selected node and its ${opt.d}-hop neighbors`
+                }
+              >
+                {opt.label}
               </button>
             ))}
           </div>
