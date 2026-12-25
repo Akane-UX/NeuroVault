@@ -5,14 +5,25 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  Pin,
   Plus,
   Search,
+  X,
 } from 'lucide-react';
-import { NODE_TYPE_COLORS, type FileTreeNode, type ProjectSummary } from '../types';
+import {
+  NODE_TYPE_COLORS,
+  type FileTreeNode,
+  type MemoryNode,
+  type ProjectSummary,
+  type RecentVaultEntry,
+} from '../types';
 
 interface FileSidebarProps {
   vaultPath: string;
   vaultName: string;
+  recentVaults?: RecentVaultEntry[];
+  pinnedIds?: string[];
+  allNodes?: MemoryNode[];
   fileTree: FileTreeNode | null;
   projects: ProjectSummary[];
   selectedNodeId: string | null;
@@ -23,6 +34,7 @@ interface FileSidebarProps {
   onTypeFilterChange: (t: string) => void;
   onProjectFilterChange: (p: string) => void;
   onSelectNode: (nodeId: string) => void;
+  onTogglePin?: (nodeId: string) => void;
   onOpenVault: (path: string) => Promise<void>;
   onCreateNote: (relPath: string) => Promise<void>;
 }
@@ -32,6 +44,9 @@ const TYPE_PILLS = ['all', 'moc', 'project', 'log', 'prd', 'concept', 'agent', '
 export const FileSidebar: React.FC<FileSidebarProps> = React.memo(({
   vaultPath,
   vaultName,
+  recentVaults = [],
+  pinnedIds = [],
+  allNodes = [],
   fileTree,
   projects,
   selectedNodeId,
@@ -42,6 +57,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = React.memo(({
   onTypeFilterChange,
   onProjectFilterChange,
   onSelectNode,
+  onTogglePin,
   onOpenVault,
   onCreateNote,
 }) => {
@@ -92,16 +108,42 @@ export const FileSidebar: React.FC<FileSidebarProps> = React.memo(({
 
         {editingVault && (
           <div className="space-y-1.5">
+            {recentVaults.length > 0 && (
+              <div className="space-y-0.5 max-h-28 overflow-y-auto pb-1 border-b border-white/[0.06]">
+                <div className="text-[10px] font-mono uppercase text-zinc-500 px-1">Recent Vaults</div>
+                {recentVaults.map((v) => {
+                  const isCurrent = v.path === vaultPath;
+                  return (
+                    <button
+                      key={v.path}
+                      onClick={async () => {
+                        if (!isCurrent) await onOpenVault(v.path);
+                        setEditingVault(false);
+                      }}
+                      title={v.path}
+                      className={`w-full text-left px-2 py-1 rounded text-[11px] flex items-center justify-between gap-1.5 cursor-pointer ${
+                        isCurrent
+                          ? 'bg-white/[0.1] text-zinc-100 font-medium'
+                          : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100'
+                      }`}
+                    >
+                      <span className="truncate">{v.name}</span>
+                      {isCurrent && <span className="text-[9px] font-mono text-zinc-400 shrink-0">active</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <input
               value={vaultInput}
               onChange={(e) => setVaultInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSwitchVault()}
-              className="w-full rounded bg-slate-950 border border-slate-700 px-2 py-1 text-[11px] font-mono text-slate-200"
+              className="w-full rounded bg-zinc-950 border border-white/[0.12] px-2 py-1 text-[11px] font-mono text-zinc-200 focus:outline-none focus:border-white/25"
               placeholder="/path/to/vault"
             />
             <button
               onClick={handleSwitchVault}
-              className="w-full py-1 rounded bg-cyan-500 text-slate-950 font-semibold text-[11px] cursor-pointer"
+              className="w-full py-1 rounded bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-[11px] cursor-pointer"
             >
               Open Vault Folder
             </button>
@@ -114,13 +156,13 @@ export const FileSidebar: React.FC<FileSidebarProps> = React.memo(({
               value={newNoteName}
               onChange={(e) => setNewNoteName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleCreateNote()}
-              className="w-full rounded bg-slate-950 border border-cyan-500/40 px-2 py-1 text-[11px] text-slate-100"
+              className="w-full rounded bg-zinc-950 border border-white/[0.14] px-2 py-1 text-[11px] text-zinc-100 focus:outline-none focus:border-white/25"
               placeholder="e.g. Concepts/NewIdea.md"
               autoFocus
             />
             <button
               onClick={handleCreateNote}
-              className="w-full py-1 rounded bg-cyan-500 text-slate-950 font-semibold text-[11px] cursor-pointer"
+              className="w-full py-1 rounded bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-[11px] cursor-pointer"
             >
               Create Note
             </button>
@@ -169,6 +211,50 @@ export const FileSidebar: React.FC<FileSidebarProps> = React.memo(({
           ))}
         </select>
       </div>
+
+      {/* Pinned Notes Section */}
+      {pinnedIds.length > 0 && (
+        <div className="px-2.5 py-2 border-b border-white/[0.06] space-y-1">
+          <div className="px-1 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+            Pinned ({pinnedIds.length})
+          </div>
+          <div className="space-y-0.5 max-h-32 overflow-y-auto">
+            {pinnedIds.map((pid) => {
+              const found = allNodes.find((n) => n.id === pid);
+              const label = found ? found.title : pid.split('/').pop() || pid;
+              const isSelected = selectedNodeId === pid;
+              return (
+                <div
+                  key={pid}
+                  className={`group flex items-center justify-between gap-1 px-2 py-1 rounded-md text-xs transition ${
+                    isSelected
+                      ? 'bg-white/[0.12] text-zinc-100'
+                      : 'text-zinc-300 hover:bg-white/[0.06] hover:text-zinc-100'
+                  }`}
+                >
+                  <button
+                    onClick={() => onSelectNode(pid)}
+                    className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <Pin className="size-3 text-zinc-500 shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </button>
+                  {onTogglePin && (
+                    <button
+                      onClick={() => onTogglePin(pid)}
+                      aria-label={`Unpin ${label}`}
+                      title="Unpin"
+                      className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-zinc-200 p-0.5 cursor-pointer"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* File Tree */}
       <div className="flex-1 overflow-y-auto p-2 text-xs nv-scroll-isolated">

@@ -659,6 +659,7 @@ func (m *Manager) rebuildLocked() error {
 		ActiveContext: activeCtx,
 		Bookmarks:     m.meta.Bookmarks,
 		LastStyle:     m.meta.LastStyle,
+		Pinned:        m.meta.Pinned,
 		FileTree:      treeRoot,
 	}
 	return nil
@@ -1106,6 +1107,86 @@ func (m *Manager) SaveLastStyle(style string) error {
 	m.graph.LastStyle = m.meta.LastStyle
 	m.mu.Unlock()
 	return nil
+}
+
+func (m *Manager) TogglePin(nodeID string) ([]string, error) {
+	id := strings.TrimSpace(nodeID)
+	if id == "" {
+		return nil, fmt.Errorf("empty node id")
+	}
+	m.mu.Lock()
+	found := false
+	next := make([]string, 0, len(m.meta.Pinned)+1)
+	for _, p := range m.meta.Pinned {
+		if p == id {
+			found = true
+			continue
+		}
+		next = append(next, p)
+	}
+	if !found {
+		next = append([]string{id}, next...)
+	}
+	m.meta.Pinned = next
+	if err := m.saveMetaLocked(); err != nil {
+		m.mu.Unlock()
+		return nil, err
+	}
+	m.graph.Pinned = next
+	m.mu.Unlock()
+	return next, nil
+}
+
+func recentVaultsFile() string {
+	cfg, err := os.UserConfigDir()
+	if err != nil || cfg == "" {
+		home, _ := os.UserHomeDir()
+		cfg = filepath.Join(home, ".config")
+	}
+	return filepath.Join(cfg, "neurovault", "recent_vaults.json")
+}
+
+func RecordRecentVault(vaultPath string) {
+	clean := filepath.Clean(strings.TrimSpace(vaultPath))
+	if clean == "" || clean == "." {
+		return
+	}
+	list := GetRecentVaults()
+	out := []RecentVaultEntry{{Path: clean, Name: filepath.Base(clean)}}
+	for _, item := range list {
+		if filepath.Clean(item.Path) == clean {
+			continue
+		}
+		out = append(out, item)
+		if len(out) >= 8 {
+			break
+		}
+	}
+	p := recentVaultsFile()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return
+	}
+	if b, err := json.MarshalIndent(out, "", "  "); err == nil {
+		_ = os.WriteFile(p, b, 0o644)
+	}
+}
+
+func GetRecentVaults() []RecentVaultEntry {
+	b, err := os.ReadFile(recentVaultsFile())
+	if err != nil {
+		return []RecentVaultEntry{}
+	}
+	var list []RecentVaultEntry
+	if err := json.Unmarshal(b, &list); err != nil {
+		return []RecentVaultEntry{}
+	}
+	out := make([]RecentVaultEntry, 0, len(list))
+	for _, item := range list {
+		if st, err := os.Stat(item.Path); err == nil && st.IsDir() {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 // SearchContent performs a case-insensitive full-text search across all indexed vault files.

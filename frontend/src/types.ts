@@ -135,7 +135,13 @@ export interface GraphData {
   activeContext: ActiveContextInfo;
   bookmarks: CameraBookmark[];
   lastStyle?: GraphStyle;
+  pinned?: string[];
   fileTree: FileTreeNode | null;
+}
+
+export interface RecentVaultEntry {
+  path: string;
+  name: string;
 }
 
 export interface PathResult {

@@ -121,6 +121,7 @@ type GraphData struct {
 	ActiveContext ActiveContextInfo `json:"activeContext"`
 	Bookmarks     []CameraBookmark  `json:"bookmarks"`
 	LastStyle     string            `json:"lastStyle,omitempty"`
+	Pinned        []string          `json:"pinned,omitempty"`
 	FileTree      *FileTreeNode     `json:"fileTree"`
 }
 
@@ -144,6 +145,12 @@ type VaultMetaStore struct {
 	Relations map[string]RelationMeta     `json:"relations"`
 	Bookmarks []CameraBookmark            `json:"bookmarks"`
 	LastStyle string                      `json:"lastStyle,omitempty"`
+	Pinned    []string                    `json:"pinned,omitempty"`
+}
+
+type RecentVaultEntry struct {
+	Path string `json:"path"`
+	Name string `json:"name"`
 }
 
 type PathResult struct {

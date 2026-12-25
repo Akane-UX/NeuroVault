@@ -5,6 +5,7 @@ import {
   Crosshair,
   FileEdit,
   Link2,
+  Pin,
   Plus,
   Save,
   Sparkles,
@@ -29,6 +30,8 @@ interface InspectorDrawerProps {
   onSelectEdge: (edge: MemoryEdge) => void;
   onFocusNode: (id: string) => void;
   onOpenEditor: (node: MemoryNode) => void;
+  isPinned?: boolean;
+  onTogglePin?: (nodeId: string) => void;
   onSaveNodeMeta: (payload: {
     nodeId: string;
     description: string;
@@ -59,6 +62,8 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = React.memo(({
   onSelectEdge,
   onFocusNode,
   onOpenEditor,
+  isPinned = false,
+  onTogglePin,
   onSaveNodeMeta,
   onSaveRelation,
   onDeleteRelation,
@@ -175,9 +180,25 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = React.memo(({
             </>
           )}
         </div>
-        <button onClick={onClose} aria-label="Close inspector" className="text-zinc-400 hover:text-zinc-100 p-1 cursor-pointer">
-          <X className="size-4" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          {node && onTogglePin && (
+            <button
+              onClick={() => onTogglePin(node.id)}
+              aria-label={isPinned ? 'Unpin note' : 'Pin note'}
+              title={isPinned ? 'Unpin from Sidebar' : 'Pin to Sidebar'}
+              className={`p-1 rounded-md transition cursor-pointer ${
+                isPinned
+                  ? 'bg-white/[0.14] text-zinc-100'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]'
+              }`}
+            >
+              <Pin className="size-3.5" />
+            </button>
+          )}
+          <button onClick={onClose} aria-label="Close inspector" className="text-zinc-400 hover:text-zinc-100 p-1 cursor-pointer">
+            <X className="size-4" />
+          </button>
+        </div>
       </div>
 
       {/* Body */}

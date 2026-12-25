@@ -1,4 +1,4 @@
-import type { CameraBookmark, GraphData, PathResult, SearchMatch } from './types';
+import type { CameraBookmark, GraphData, PathResult, RecentVaultEntry, SearchMatch } from './types';
 
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -112,4 +112,12 @@ export const api = {
     jsonFetch<{ query: string; matches: SearchMatch[] }>(
       `/api/search?q=${encodeURIComponent(q)}&limit=${limit}`
     ),
+
+  togglePin: (nodeId: string) =>
+    jsonFetch<{ ok: boolean; pinned: string[] }>('/api/prefs/pin', {
+      method: 'POST',
+      body: JSON.stringify({ nodeId }),
+    }),
+
+  getRecentVaults: () => jsonFetch<{ vaults: RecentVaultEntry[] }>('/api/vaults/recent'),
 };

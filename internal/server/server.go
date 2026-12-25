@@ -280,6 +280,27 @@ func (s *Server) registerRoutes() {
 		writeJSON(w, http.StatusOK, map[string]any{"query": q, "matches": matches})
 	})
 
+	s.mux.HandleFunc("/api/prefs/pin", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			NodeID string `json:"nodeId"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		pinned, err := s.vault.TogglePin(req.NodeID)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "pinned": pinned})
+	})
+
+	s.mux.HandleFunc("/api/vaults/recent", func(w http.ResponseWriter, r *http.Request) {
+		vault.RecordRecentVault(s.vault.VaultPath())
+		writeJSON(w, http.StatusOK, map[string]any{"vaults": vault.GetRecentVaults()})
+	})
+
 	// Local MCP / AI Agent Tool Bridge
 	s.mux.HandleFunc("/api/mcp/tools", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{

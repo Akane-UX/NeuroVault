@@ -30,6 +30,7 @@ import {
   type GraphStyle,
   type MemoryEdge,
   type MemoryNode,
+  type RecentVaultEntry,
   type ViewMode,
 } from './types';
 
@@ -100,6 +101,7 @@ export function App() {
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [recentVaults, setRecentVaults] = useState<RecentVaultEntry[]>([]);
   const [contextPackModal, setContextPackModal] = useState<{ nodeId: string; content: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -153,6 +155,19 @@ export function App() {
       })
       .catch(() => {});
     refreshGraph();
+    api
+      .getRecentVaults()
+      .then((res) => setRecentVaults(res.vaults || []))
+      .catch(() => {});
+  }, []);
+
+  const handleTogglePin = useCallback(async (nodeId: string) => {
+    try {
+      const res = await api.togglePin(nodeId);
+      setGraph((g) => (g ? { ...g, pinned: res.pinned } : g));
+    } catch {
+      showToast('Failed to update pin');
+    }
   }, []);
 
   // Live fsnotify WebSocket watcher (works in both Wails v2 and --web mode)
@@ -650,6 +665,9 @@ export function App() {
           <FileSidebar
             vaultPath={graph.vaultPath}
             vaultName={graph.vaultName}
+            recentVaults={recentVaults}
+            pinnedIds={graph.pinned || []}
+            allNodes={graph.nodes}
             fileTree={graph.fileTree}
             projects={graph.projects}
             selectedNodeId={selectedNodeId}
@@ -659,6 +677,7 @@ export function App() {
             onSearchChange={setSearchQuery}
             onTypeFilterChange={setActiveTypeFilter}
             onProjectFilterChange={setActiveProjectFilter}
+            onTogglePin={handleTogglePin}
             onSelectNode={(id) => {
               const found = graph.nodes.find((n) => n.id === id);
               if (found && (found.isCanvas || found.path.endsWith('.canvas')) && viewMode === 'canvas') {
@@ -676,6 +695,10 @@ export function App() {
                 setTerminalCwd(next.vaultPath);
                 setSelectedNodeId(null);
                 setSelectedEdge(null);
+                api
+                  .getRecentVaults()
+                  .then((res) => setRecentVaults(res.vaults || []))
+                  .catch(() => {});
                 showToast(`Opened vault: ${next.vaultName}`);
               } catch (e) {
                 showToast(e instanceof Error ? e.message : 'Failed to open vault');
@@ -719,6 +742,8 @@ export function App() {
             }}
             onFocusNode={handleFocusNode3D}
             onOpenEditor={openNoteInEditor}
+            isPinned={Boolean(selectedNode && (graph.pinned || []).includes(selectedNode.id))}
+            onTogglePin={handleTogglePin}
             onSaveNodeMeta={async (payload) => {
               const next = await api.updateNodeMeta(payload);
               setGraph(next);

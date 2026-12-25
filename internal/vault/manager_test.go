@@ -76,6 +76,16 @@ func TestVaultManagerCoreWorkflows(t *testing.T) {
 		t.Fatalf("expected full-text search hits for Alpha, got 0")
 	}
 
+	// Pinned Notes
+	pinned, err := mgr.TogglePin("Projects/Alpha")
+	if err != nil || len(pinned) != 1 || pinned[0] != "Projects/Alpha" {
+		t.Fatalf("expected Projects/Alpha pinned, got err=%v pinned=%v", err, pinned)
+	}
+	pinned, err = mgr.TogglePin("Projects/Alpha")
+	if err != nil || len(pinned) != 0 {
+		t.Fatalf("expected unpin to clear list, got err=%v pinned=%v", err, pinned)
+	}
+
 	// Path traversal guard
 	if _, err := mgr.GetNote("../../etc/passwd"); err == nil {
 		t.Fatalf("expected path traversal error")
