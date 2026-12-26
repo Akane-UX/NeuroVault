@@ -67,7 +67,7 @@ export function computeLayoutPositions(
       raw = layoutSpaceConstellations(nodes);
       break;
     case 'brain':
-      raw = layoutBrainCortex(nodes);
+      raw = layoutBrainCortex(nodes, edges);
       break;
     case 'helix':
       raw = layoutDNAHelix(nodes);
@@ -325,33 +325,187 @@ function layoutSpaceConstellations(nodes: MemoryNode[]): Map<string, THREE.Vecto
 }
 
 /** 6. Brain: Dual-Hemisphere 3D Neural Cortex */
-function layoutBrainCortex(nodes: MemoryNode[]): Map<string, THREE.Vector3> {
+/** 6. Brain: Anatomically sculpted 3D Neural Cortex & Synaptic Network */
+function brainSurfacePoint(hemi: number, u: number, v: number, depth: number): THREE.Vector3 {
+  // u in [0, 1] maps azimuth around hemisphere; v in [0, 1] maps polar angle
+  // Map uniformly onto a hemisphere shell facing outward (+X for right, -X for left)
+  const phi = Math.acos(Math.max(-0.96, Math.min(0.96, 1 - 2 * v))); // 0 (top) .. PI (bottom)
+  const theta = (u - 0.5) * Math.PI * 1.06; // -PI/2 (back/occipital) .. +PI/2 (front/frontal)
+
+  const sinP = Math.sin(phi);
+  const cosP = Math.cos(phi);
+  const sinT = Math.sin(theta);
+  const cosT = Math.cos(theta);
+
+  // Base cerebral hemisphere proportions (wider laterally, elongated front-to-back)
+  let x = (Math.abs(sinP * cosT) * 34 + 4.8) * depth;
+  let y = cosP * 30 * depth;
+  let z = sinP * sinT * 50 * depth;
+
+  // Frontal lobe gentle taper (+Z) & occipital rounding (-Z)
+  if (z > 8) {
+    const frontT = Math.min(1, (z - 8) / 42);
+    x *= 1 - 0.18 * frontT;
+    y *= 1 - 0.1 * frontT;
+  }
+
+  // Temporal lobe lateral bulge (lower-mid sides) & slight Sylvian fissure crease
+  if (y < 2 && y > -20 && z > -24 && z < 20) {
+    const tempEnv = Math.exp(-Math.pow((y + 9) / 10, 2)) * Math.exp(-Math.pow((z + 2) / 18, 2));
+    x += 7.5 * tempEnv * depth;
+  }
+
+  // Flatten inferior base slightly and add subtle cerebellum tuck at lower back
+  if (y < -12) {
+    y = -12 + (y + 12) * 0.68;
+    if (z < -12) {
+      y -= 4.5 * depth;
+      x *= 0.84;
+    }
+  }
+
+  // Organic cortical gyri/sulci folding ridges
+  const gyri =
+    1 +
+    0.075 * Math.sin(z * 0.19 + y * 0.15) * Math.cos(x * 0.22) +
+    0.04 * Math.cos(z * 0.34 - y * 0.28);
+  x *= gyri;
+  y *= gyri;
+
+  return new THREE.Vector3(x * hemi, y + 4, z);
+}
+
+function layoutBrainCortex(nodes: MemoryNode[], edges: MemoryEdge[]): Map<string, THREE.Vector3> {
   const out = new Map<string, THREE.Vector3>();
-  nodes.forEach((node, i) => {
-    const hemi = (Math.floor(hashString(node.project || node.id) * 100) + i) % 2 === 0 ? 1 : -1;
-    const u = hashString(node.id + ':bu');
-    const v = hashString(node.id + ':bv');
-    const theta = u * Math.PI * 2;
-    const phi = Math.acos(Math.max(-1, Math.min(1, 2 * v - 1)));
+  if (nodes.length === 0) return out;
 
-    const isCore = node.type === 'moc' || node.type === 'project';
-    const shell = isCore ? 0.42 + hashString(node.id + ':s') * 0.26 : 0.78 + hashString(node.id + ':s') * 0.22;
+  const deg = (n: MemoryNode) => (n.inDegree || 0) + (n.outDegree || 0);
 
-    let x = Math.abs(Math.sin(phi) * Math.cos(theta)) * 28 * shell + 3.8;
-    let y = Math.cos(phi) * 26 * shell;
-    let z = Math.sin(phi) * Math.sin(theta) * 42 * shell;
+  // Separate central bridge hubs (MOC / global hubs) from regional cortical nodes
+  const bridgeNodes: MemoryNode[] = [];
+  const projectGroups = new Map<string, MemoryNode[]>();
 
-    const fold = 1 + 0.08 * Math.sin(z * 0.25) * Math.cos(y * 0.28);
-    x *= fold;
-    y *= fold;
+  for (const n of nodes) {
+    if (n.type === 'moc' || (!n.project && deg(n) >= 6)) {
+      bridgeNodes.push(n);
+    } else {
+      const key = n.project || `cortex:${n.type}`;
+      const list = projectGroups.get(key) || [];
+      list.push(n);
+      projectGroups.set(key, list);
+    }
+  }
 
-    if (y < -4) {
-      x += 3.5 * shell;
-      y *= 0.82;
+  // 1. Place Corpus Callosum / central bridge hubs along the midline arch connecting both hemispheres
+  bridgeNodes.sort((a, b) => deg(b) - deg(a));
+  bridgeNodes.forEach((node, idx) => {
+    const t = bridgeNodes.length <= 1 ? 0.5 : idx / (bridgeNodes.length - 1);
+    const z = (t - 0.5) * 44;
+    const archY = 8 + Math.cos((t - 0.5) * Math.PI) * 10;
+    const x = ((idx % 2 === 0 ? 1 : -1) * (1.8 + (idx % 3) * 1.4));
+    out.set(node.id, new THREE.Vector3(x, archY, z));
+  });
+
+  // 2. Distribute project cortical regions evenly across Left & Right hemispheres via golden-ratio sequence
+  const groups = Array.from(projectGroups.entries()).sort((a, b) => b[1].length - a[1].length);
+  const goldenRatio = (1 + Math.sqrt(5)) / 2;
+
+  groups.forEach(([_groupName, groupNodes], gIdx) => {
+    const hemi = gIdx % 2 === 0 ? 1 : -1;
+    const hemiRank = Math.floor(gIdx / 2);
+    const hemiTotal = Math.max(1, Math.ceil(groups.length / 2));
+
+    // Evenly spaced lobe anchor on the hemisphere surface
+    const baseV = (hemiRank + 0.5) / hemiTotal;
+    const baseU = ((hemiRank * goldenRatio) % 1);
+
+    // Sort nodes inside each lobe: project hub / high-degree first (inner cortex), logs spreading outward
+    const sorted = [...groupNodes].sort((a, b) => {
+      const ra = a.type === 'project' ? 0 : a.type === 'prd' ? 1 : 2;
+      const rb = b.type === 'project' ? 0 : b.type === 'prd' ? 1 : 2;
+      if (ra !== rb) return ra - rb;
+      return deg(b) - deg(a);
+    });
+
+    // Spread radius adapts so even small node counts fill the cortical network gracefully
+    const spreadU = Math.min(0.28, 0.1 + Math.sqrt(sorted.length) * 0.025);
+    const spreadV = Math.min(0.26, 0.09 + Math.sqrt(sorted.length) * 0.024);
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+    sorted.forEach((node, ni) => {
+      if (ni === 0 && (node.type === 'project' || sorted.length > 2)) {
+        // Lobe anchor hub slightly inside the cortex (white-matter junction)
+        out.set(node.id, brainSurfacePoint(hemi, baseU, baseV, 0.78));
+        return;
+      }
+
+      // Phyllotaxis dendritic spread around the lobe anchor across cortical surface & sub-cortical depth
+      const frac = Math.sqrt((ni + 0.5) / Math.max(1, sorted.length));
+      const ang = ni * goldenAngle;
+      const u = Math.max(0.03, Math.min(0.97, baseU + Math.cos(ang) * spreadU * frac));
+      const v = Math.max(0.05, Math.min(0.95, baseV + Math.sin(ang) * spreadV * frac));
+
+      // Layer depth: mix outer cortex (0.94..1.08) and inner synaptic layer (0.64..0.86) for rich 3D volume
+      const layer = ni % 3 === 0 ? 0.68 + hashString(node.id + ':d') * 0.18 : 0.9 + hashString(node.id + ':d') * 0.18;
+      out.set(node.id, brainSurfacePoint(hemi, u, v, layer));
+    });
+  });
+
+  // 3. Light synaptic relaxation pass: gently pull connected neighbors & repel overly close nodes
+  // so the network looks organically branched and evenly spaced regardless of node count
+  const ids = nodes.map((n) => n.id);
+  const adj = new Map<string, string[]>();
+  for (const e of edges) {
+    if (!out.has(e.source) || !out.has(e.target) || e.source === e.target) continue;
+    const a = adj.get(e.source) || [];
+    a.push(e.target);
+    adj.set(e.source, a);
+    const b = adj.get(e.target) || [];
+    b.push(e.source);
+    adj.set(e.target, b);
+  }
+
+  const minDist = nodes.length < 120 ? 11.5 : 8.2;
+  const minDistSq = minDist * minDist;
+
+  for (let iter = 0; iter < 6; iter++) {
+    // Repulsion between too-close nodes
+    for (let i = 0; i < ids.length; i++) {
+      const pi = out.get(ids[i])!;
+      for (let j = i + 1; j < ids.length; j++) {
+        const pj = out.get(ids[j])!;
+        const dx = pj.x - pi.x;
+        const dy = pj.y - pi.y;
+        const dz = pj.z - pi.z;
+        const dSq = dx * dx + dy * dy + dz * dz;
+        if (dSq > 0.001 && dSq < minDistSq) {
+          const d = Math.sqrt(dSq);
+          const push = (minDist - d) * 0.24 / d;
+          pi.x -= dx * push;
+          pi.y -= dy * push;
+          pi.z -= dz * push;
+          pj.x += dx * push;
+          pj.y += dy * push;
+          pj.z += dz * push;
+        }
+      }
     }
 
-    out.set(node.id, new THREE.Vector3(x * hemi, y + 2, z));
-  });
+    // Gentle synaptic attraction along same-hemisphere edges to form visible neural tracts
+    for (const [id, nbs] of adj) {
+      const p = out.get(id)!;
+      for (let k = 0; k < Math.min(nbs.length, 6); k++) {
+        const q = out.get(nbs[k]);
+        if (!q) continue;
+        // Preserve longitudinal fissure separation for cross-hemisphere links
+        if (Math.sign(p.x) !== Math.sign(q.x)) continue;
+        p.x += (q.x - p.x) * 0.025;
+        p.y += (q.y - p.y) * 0.025;
+        p.z += (q.z - p.z) * 0.025;
+      }
+    }
+  }
+
   return out;
 }
 

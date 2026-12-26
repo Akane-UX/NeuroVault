@@ -19,6 +19,7 @@ import {
   Play,
   Radio,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Tag,
   Torus,
@@ -60,6 +61,38 @@ interface Universe3DProps {
 }
 
 type LabelMode = 'off' | 'core' | 'subnodes';
+type NodeColorMode = 'stellar' | 'type';
+
+const STELLAR_STOPS: Array<{ t: number; color: THREE.Color }> = [
+  { t: 0.0, color: new THREE.Color('#e86a4c') },  // Protostar (0 links)
+  { t: 0.28, color: new THREE.Color('#f59e56') }, // Young Star (few links)
+  { t: 0.54, color: new THREE.Color('#fde68a') }, // Normal Main-Sequence Star
+  { t: 0.8, color: new THREE.Color('#93c5fd') },  // Mature Blue-White Giant
+  { t: 1.0, color: new THREE.Color('#f8fafc') },  // White Dwarf Core (top hubs)
+];
+
+function applyStellarColor(out: THREE.Color, deg: number, maxDeg: number) {
+  const t = Math.min(1, Math.log1p(Math.max(0, deg)) / Math.log1p(Math.max(8, maxDeg)));
+  for (let i = 0; i < STELLAR_STOPS.length - 1; i++) {
+    const a = STELLAR_STOPS[i];
+    const b = STELLAR_STOPS[i + 1];
+    if (t <= b.t) {
+      const localT = (t - a.t) / Math.max(0.0001, b.t - a.t);
+      out.lerpColors(a.color, b.color, localT);
+      return;
+    }
+  }
+  out.copy(STELLAR_STOPS[STELLAR_STOPS.length - 1].color);
+}
+
+function getStellarStage(deg: number, maxDeg: number): { label: string; hex: string } {
+  const t = Math.min(1, Math.log1p(Math.max(0, deg)) / Math.log1p(Math.max(8, maxDeg)));
+  if (t >= 0.88) return { label: 'White Dwarf', hex: '#f8fafc' };
+  if (t >= 0.66) return { label: 'Blue Giant', hex: '#93c5fd' };
+  if (t >= 0.4) return { label: 'Main Sequence', hex: '#fde68a' };
+  if (t >= 0.16) return { label: 'Young Star', hex: '#f59e56' };
+  return { label: 'Protostar', hex: '#e86a4c' };
+}
 type StyleCategory = 'cosmic' | 'geometric';
 
 interface StyleOption {
@@ -83,7 +116,7 @@ const STYLE_OPTIONS: StyleOption[] = [
   // Geometric & Organic Structures
   { id: 'normal', label: 'Normal', hudTag: 'Force 3D', category: 'geometric', camPos: [0, 38, 138], icon: <Compass className="size-3.5" /> },
   { id: 'sphere', label: 'Sphere', hudTag: 'Fibonacci Globe', category: 'geometric', camPos: [0, 26, 152], icon: <Globe className="size-3.5" /> },
-  { id: 'brain', label: 'Brain', hudTag: 'Neural Cortex', category: 'geometric', camPos: [68, 26, 92], icon: <Brain className="size-3.5" /> },
+  { id: 'brain', label: 'Brain', hudTag: 'Neural Cortex', category: 'geometric', camPos: [84, 34, 114], icon: <Brain className="size-3.5" /> },
   { id: 'helix', label: 'Helix', hudTag: 'DNA Timeline', category: 'geometric', camPos: [0, 12, 136], icon: <Dna className="size-3.5" /> },
   { id: 'tree', label: 'Tree', hudTag: 'Hierarchy Pyramid', category: 'geometric', camPos: [0, 34, 146], icon: <GitFork className="size-3.5" /> },
   { id: 'torus', label: 'Torus', hudTag: 'Magnetic Torus', category: 'geometric', camPos: [0, 56, 136], icon: <Torus className="size-3.5" /> },
@@ -187,6 +220,73 @@ const PULSE_FRAGMENT_SHADER = `
     if (alpha < 0.03) discard;
     vec3 col = mix(uColor, vec3(1.0), clamp(core * 0.85, 0.0, 1.0));
     gl_FragColor = vec4(col * 1.2, alpha);
+  }
+`;
+
+// GPU Screen-Space Relation Line Ribbon Shader (supports true arbitrary pixel thickness & intensity)
+const EDGE_RIBBON_VERTEX_SHADER = `
+  attribute vec3 aEnd;
+  attribute vec2 aCorner;
+  attribute vec3 color;
+  attribute float aHighlight;
+  uniform vec2 uResolution;
+  uniform float uLineWidth;
+  uniform float uPixelRatio;
+  varying vec3 vColor;
+  varying float vSide;
+  varying float vHighlight;
+
+  void main() {
+    vColor = color;
+    vSide = aCorner.y;
+    vHighlight = aHighlight;
+
+    vec4 clipStart = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 clipEnd = projectionMatrix * modelViewMatrix * vec4(aEnd, 1.0);
+
+    if (clipStart.w <= 0.05 && clipEnd.w <= 0.05) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    if (clipStart.w <= 0.05) {
+      float t = (0.05 - clipStart.w) / (clipEnd.w - clipStart.w);
+      clipStart = mix(clipStart, clipEnd, t);
+    } else if (clipEnd.w <= 0.05) {
+      float t = (0.05 - clipEnd.w) / (clipStart.w - clipEnd.w);
+      clipEnd = mix(clipEnd, clipStart, t);
+    }
+
+    vec2 ndcStart = clipStart.xy / clipStart.w;
+    vec2 ndcEnd = clipEnd.xy / clipEnd.w;
+
+    vec2 screenStart = ndcStart * uResolution * 0.5;
+    vec2 screenEnd = ndcEnd * uResolution * 0.5;
+    vec2 dir = screenEnd - screenStart;
+    float len = length(dir);
+    vec2 normal = len > 0.0001 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
+
+    vec4 clipPos = mix(clipStart, clipEnd, aCorner.x);
+    float effectiveWidth = aHighlight > 0.5 ? 1.1 : uLineWidth;
+    float halfPx = (effectiveWidth * 0.5 + 0.65) * uPixelRatio;
+    vec2 offsetNdc = (normal * aCorner.y * halfPx) / (uResolution * 0.5);
+    clipPos.xy += offsetNdc * clipPos.w;
+
+    gl_Position = clipPos;
+  }
+`;
+
+const EDGE_RIBBON_FRAGMENT_SHADER = `
+  uniform float uOpacity;
+  varying vec3 vColor;
+  varying float vSide;
+  varying float vHighlight;
+
+  void main() {
+    float d = abs(vSide);
+    float effectiveOpacity = vHighlight > 0.5 ? 0.28 : uOpacity;
+    float alpha = (1.0 - smoothstep(0.38, 1.0, d)) * effectiveOpacity;
+    if (alpha < 0.004) discard;
+    gl_FragColor = vec4(vColor, alpha);
   }
 `;
 
@@ -303,8 +403,37 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     onLocalDepthChange?.(d);
   };
   const [nodeScale, setNodeScale] = useState(1.0);
+  const [edgeIntensity, setEdgeIntensity] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('nv_edge_intensity'));
+      if (Number.isFinite(saved) && saved >= 0 && saved <= 1) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 0.35;
+  });
+  const [edgeThickness, setEdgeThickness] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('nv_edge_thickness'));
+      if (Number.isFinite(saved) && saved >= 0.5 && saved <= 4.5) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 1.2;
+  });
+  const [lineSettingsOpen, setLineSettingsOpen] = useState(false);
+  const [nodeColorMode, setNodeColorMode] = useState<NodeColorMode>(() => {
+    try {
+      const saved = localStorage.getItem('nv_node_color_mode');
+      if (saved === 'stellar' || saved === 'type') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'stellar';
+  });
   const [tourActive, setTourActive] = useState(false);
   const [hoveredNode, setHoveredNode] = useState<MemoryNode | null>(null);
+  const [hoverFlipLeft, setHoverFlipLeft] = useState(false);
   const [showBookmarksMenu, setShowBookmarksMenu] = useState(false);
   const [openCategory, setOpenCategory] = useState<StyleCategory | null>('cosmic');
 
@@ -397,22 +526,46 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
 
   const pathSet = useMemo(() => new Set(highlightedPath), [highlightedPath]);
 
+  // Map each direct relation neighbor of the selected node -> its relation type label
+  const selectedNeighborRelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!selectedNodeId) return map;
+    for (const e of visibleEdges) {
+      if (e.source === selectedNodeId && e.target !== selectedNodeId && !map.has(e.target)) {
+        map.set(e.target, e.relationType || 'links_to');
+      } else if (e.target === selectedNodeId && e.source !== selectedNodeId && !map.has(e.source)) {
+        map.set(e.source, e.relationType || 'links_to');
+      }
+    }
+    return map;
+  }, [selectedNodeId, visibleEdges]);
+
   // Precompute static list of labeled nodes ONLY when labelMode/selection/nodes change (zero React re-renders in RAF!)
   const labeledNodes = useMemo(() => {
     if (visibleNodes.length === 0) return [];
     const selectedOrPath = new Set<string>(highlightedPath);
     if (selectedNodeId) selectedOrPath.add(selectedNodeId);
 
+    // Include up to 24 direct relation neighbors of the selected/clicked node so their relation details are visible in 3D
+    const neighborIds = new Set<string>();
+    if (selectedNodeId && selectedNeighborRelMap.size > 0) {
+      const neighbors = visibleNodes
+        .filter((n) => selectedNeighborRelMap.has(n.id))
+        .sort((a, b) => (b.inDegree + b.outDegree) - (a.inDegree + a.outDegree))
+        .slice(0, 24);
+      for (const nb of neighbors) neighborIds.add(nb.id);
+    }
+
     if (labelMode === 'off') {
-      if (selectedOrPath.size === 0) return [];
-      return visibleNodes.filter((n) => selectedOrPath.has(n.id));
+      if (selectedOrPath.size === 0 && neighborIds.size === 0) return [];
+      return visibleNodes.filter((n) => selectedOrPath.has(n.id) || neighborIds.has(n.id));
     }
 
     const byDeg = [...visibleNodes].sort((a, b) => (b.inDegree + b.outDegree) - (a.inDegree + a.outDegree));
     const coreIds = new Set(byDeg.slice(0, 8).map((n) => n.id));
 
     if (labelMode === 'core') {
-      return visibleNodes.filter((n) => selectedOrPath.has(n.id) || coreIds.has(n.id));
+      return visibleNodes.filter((n) => selectedOrPath.has(n.id) || neighborIds.has(n.id) || coreIds.has(n.id));
     }
 
     // 'subnodes': core + parent subnodes that themselves own smaller child nodes (excluding leaf nodes)
@@ -424,7 +577,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     }
     const out: MemoryNode[] = [];
     for (const n of visibleNodes) {
-      if (selectedOrPath.has(n.id) || coreIds.has(n.id)) {
+      if (selectedOrPath.has(n.id) || neighborIds.has(n.id) || coreIds.has(n.id)) {
         out.push(n);
         continue;
       }
@@ -437,7 +590,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       if (hasChildren) out.push(n);
     }
     return out;
-  }, [visibleNodes, labelMode, selectedNodeId, highlightedPath]);
+  }, [visibleNodes, labelMode, selectedNodeId, highlightedPath, selectedNeighborRelMap]);
 
   useEffect(() => {
     if (!timePlaying) return;
@@ -468,6 +621,9 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     selectedEdgeId,
     autoRotate,
     nodeScale,
+    nodeColorMode,
+    edgeIntensity,
+    edgeThickness,
     tourActive,
     pulseNodeIds,
     pulseUntil: 0,
@@ -490,7 +646,21 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
   stateRef.current.selectedEdgeId = selectedEdgeId;
   stateRef.current.autoRotate = autoRotate;
   stateRef.current.nodeScale = nodeScale;
+  stateRef.current.nodeColorMode = nodeColorMode;
+  stateRef.current.edgeIntensity = edgeIntensity;
+  stateRef.current.edgeThickness = edgeThickness;
   stateRef.current.tourActive = tourActive;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('nv_edge_intensity', String(edgeIntensity));
+      localStorage.setItem('nv_edge_thickness', String(edgeThickness));
+      localStorage.setItem('nv_node_color_mode', nodeColorMode);
+    } catch {
+      // ignore storage errors
+    }
+    stateRef.current.colorsDirty = true;
+  }, [edgeIntensity, edgeThickness, nodeColorMode]);
 
   useEffect(() => {
     stateRef.current.colorsDirty = true;
@@ -889,14 +1059,41 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
     ambientProps.sphere = sphereGrid;
 
     const brainGroup = new THREE.Group();
-    const hemiGeo = new THREE.SphereGeometry(28, 20, 16);
-    const hemiMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.055 });
-    const leftHemi = new THREE.Mesh(hemiGeo, hemiMat);
-    leftHemi.scale.set(0.85, 0.92, 1.45);
-    leftHemi.position.set(-16, 2, 0);
-    const rightHemi = new THREE.Mesh(hemiGeo, hemiMat);
-    rightHemi.scale.set(0.85, 0.92, 1.45);
-    rightHemi.position.set(16, 2, 0);
+    // Sculpted dual-hemisphere neural cortex silhouette (subtle cortical gyri wireframe)
+    const buildHemisphereShell = (hemi: number) => {
+      const geo = new THREE.SphereGeometry(1, 26, 20);
+      const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vy = pos.getY(i);
+        const vz = pos.getZ(i);
+        // Flatten medial wall near longitudinal fissure, expand lateral cortex
+        const medial = vx * hemi < 0 ? 0.22 : 1.0;
+        let x = vx * 24 * medial + hemi * 20;
+        let y = vy * 30;
+        let z = vz * 50;
+        if (z > 8) {
+          const ft = Math.min(1, (z - 8) / 42);
+          x -= hemi * 4.5 * ft;
+          y *= 1 - 0.1 * ft;
+        }
+        if (y < -12) {
+          y = -12 + (y + 12) * 0.68;
+        }
+        const gyri = 1 + 0.05 * Math.sin(z * 0.18 + y * 0.15) * Math.cos(x * 0.2);
+        pos.setXYZ(i, x * gyri, y * gyri + 4, z);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    };
+    const hemiMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.042,
+    });
+    const leftHemi = new THREE.Mesh(buildHemisphereShell(-1), hemiMat);
+    const rightHemi = new THREE.Mesh(buildHemisphereShell(1), hemiMat);
     brainGroup.add(leftHemi, rightHemi);
     brainGroup.visible = false;
     scene.add(brainGroup);
@@ -927,8 +1124,23 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       blending: THREE.AdditiveBlending,
     });
 
+    const edgeRibbonMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uResolution: { value: new THREE.Vector2(Math.max(1, container.clientWidth * dpr), Math.max(1, container.clientHeight * dpr)) },
+        uLineWidth: { value: stateRef.current.edgeThickness },
+        uPixelRatio: { value: dpr },
+        uOpacity: { value: stateRef.current.edgeIntensity },
+      },
+      vertexShader: EDGE_RIBBON_VERTEX_SHADER,
+      fragmentShader: EDGE_RIBBON_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+
     let nodePoints: THREE.Points | null = null;
-    let edgeLines: THREE.LineSegments | null = null;
+    let edgeLines: THREE.Mesh | null = null;
     let pulsePoints: THREE.Points | null = null;
     let pulseSeeds: { fromIdx: number; toIdx: number; prevIdx: number; t: number; speed: number }[] = [];
     let allocNodes = -1;
@@ -951,7 +1163,6 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       if (edgeLines) {
         scene.remove(edgeLines);
         edgeLines.geometry.dispose();
-        (edgeLines.material as THREE.Material).dispose();
         edgeLines = null;
       }
       if (pulsePoints) {
@@ -972,18 +1183,40 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       scene.add(nodePoints);
 
       const eGeo = new THREE.BufferGeometry();
-      eGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(edgeCount * 2 * 3), 3));
-      eGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(edgeCount * 2 * 3), 3));
-      edgeLines = new THREE.LineSegments(
-        eGeo,
-        new THREE.LineBasicMaterial({
-          vertexColors: true,
-          transparent: true,
-          opacity: 0.2,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
+      const vertCount = edgeCount * 4;
+      const startArr = new Float32Array(vertCount * 3);
+      const endArr = new Float32Array(vertCount * 3);
+      const cornerArr = new Float32Array(vertCount * 2);
+      const colArr = new Float32Array(vertCount * 3);
+      const highlightArr = new Float32Array(vertCount);
+      const indexArr = vertCount > 65535 ? new Uint32Array(edgeCount * 6) : new Uint16Array(edgeCount * 6);
+      for (let i = 0; i < edgeCount; i++) {
+        const cOff = i * 8;
+        cornerArr[cOff] = 0;
+        cornerArr[cOff + 1] = -1;
+        cornerArr[cOff + 2] = 0;
+        cornerArr[cOff + 3] = 1;
+        cornerArr[cOff + 4] = 1;
+        cornerArr[cOff + 5] = -1;
+        cornerArr[cOff + 6] = 1;
+        cornerArr[cOff + 7] = 1;
+
+        const base = i * 4;
+        const iOff = i * 6;
+        indexArr[iOff] = base;
+        indexArr[iOff + 1] = base + 1;
+        indexArr[iOff + 2] = base + 2;
+        indexArr[iOff + 3] = base + 2;
+        indexArr[iOff + 4] = base + 1;
+        indexArr[iOff + 5] = base + 3;
+      }
+      eGeo.setAttribute('position', new THREE.BufferAttribute(startArr, 3));
+      eGeo.setAttribute('aEnd', new THREE.BufferAttribute(endArr, 3));
+      eGeo.setAttribute('aCorner', new THREE.BufferAttribute(cornerArr, 2));
+      eGeo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+      eGeo.setAttribute('aHighlight', new THREE.BufferAttribute(highlightArr, 1));
+      eGeo.setIndex(new THREE.BufferAttribute(indexArr, 1));
+      edgeLines = new THREE.Mesh(eGeo, edgeRibbonMaterial);
       edgeLines.frustumCulled = false;
       scene.add(edgeLines);
 
@@ -1071,15 +1304,26 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       if (threeRef.current) threeRef.current.flyTarget = null;
     };
 
-    // Throttled hover picking + direct DOM tooltip transform (ZERO React re-renders while moving over a node!)
+    // Throttled hover picking + direct DOM callout anchor (ZERO React re-renders while moving over a node!)
+    let lastFlipLeft = false;
+    const positionHoverCallout = (nodeId: string, w: number, h: number) => {
+      if (!tooltipRef.current) return;
+      const p = currentPos.get(nodeId);
+      if (!p || !Number.isFinite(p.x)) return;
+      pickVec.copy(p).project(camera);
+      if (pickVec.z > 1 || pickVec.z < -1) return;
+      const sx = ((pickVec.x + 1) / 2) * w;
+      const sy = ((-pickVec.y + 1) / 2) * h;
+      const flipLeft = sx > w - 310;
+      if (flipLeft !== lastFlipLeft) {
+        lastFlipLeft = flipLeft;
+        setHoverFlipLeft(flipLeft);
+      }
+      tooltipRef.current.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
+    };
+
     const onPointerMove = (ev: MouseEvent) => {
       const now = performance.now();
-      if (tooltipRef.current && lastHoverId) {
-        const rect = renderer.domElement.getBoundingClientRect();
-        const tx = Math.min(ev.clientX - rect.left + 16, rect.width - 300);
-        const ty = Math.max(12, ev.clientY - rect.top - 12);
-        tooltipRef.current.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
-      }
       if (now - lastPickTime < 32) return; // ~30Hz hover hit-test
       lastPickTime = now;
 
@@ -1090,10 +1334,8 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         lastHoverId = hitId;
         renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
         setHoveredNode(hit);
-        if (hit && tooltipRef.current) {
-          const tx = Math.min(ev.clientX - rect.left + 16, rect.width - 300);
-          const ty = Math.max(12, ev.clientY - rect.top - 12);
-          tooltipRef.current.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+        if (hit) {
+          positionHoverCallout(hit.id, rect.width, rect.height);
         }
       }
     };
@@ -1173,6 +1415,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
+        edgeRibbonMaterial.uniforms.uResolution.value.set(w * dpr, h * dpr);
       }, 60);
     });
     ro.observe(container);
@@ -1198,6 +1441,8 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       starNodeMaterial.uniforms.uTime.value = sec;
       bgStars.mat.uniforms.uTime.value = sec;
       fgStars.mat.uniforms.uTime.value = sec;
+      edgeRibbonMaterial.uniforms.uOpacity.value = st.edgeIntensity;
+      edgeRibbonMaterial.uniforms.uLineWidth.value = st.edgeThickness;
       cometHeadMat.uniforms.uTime.value = sec;
 
       controls.autoRotate = st.autoRotate || st.tourActive;
@@ -1297,6 +1542,11 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
           const sArr = sizeAttr.array as Float32Array;
           const stArr = stateAttr.array as Float32Array;
           const pulseSet = pulseActive ? new Set(st.pulseNodeIds) : null;
+          let maxDeg = 8;
+          for (let i = 0; i < curNodes.length; i++) {
+            const d = curNodes[i].inDegree + curNodes[i].outDegree;
+            if (d > maxDeg) maxDeg = d;
+          }
 
           for (let i = 0; i < curNodes.length; i++) {
             const n = curNodes[i];
@@ -1320,7 +1570,11 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
             sArr[i] = sz;
             stArr[i] = nState;
 
-            tmpColor.set(NODE_TYPE_COLORS[n.type] || NODE_TYPE_COLORS.note);
+            if (st.nodeColorMode === 'stellar') {
+              applyStellarColor(tmpColor, deg, maxDeg);
+            } else {
+              tmpColor.set(NODE_TYPE_COLORS[n.type] || NODE_TYPE_COLORS.note);
+            }
             if (st.pathSet.has(n.id)) {
               tmpColor.set('#facc15');
             } else if (pulseSet?.has(n.id)) {
@@ -1342,34 +1596,50 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       if (edgeLines && nodePoints && st.edges.length > 0 && (st.morphing || needColorUpdate)) {
         const nodePosArr = (nodePoints.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
         const posAttr = edgeLines.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const endAttr = edgeLines.geometry.getAttribute('aEnd') as THREE.BufferAttribute;
         const colAttr = edgeLines.geometry.getAttribute('color') as THREE.BufferAttribute;
+        const hlAttr = edgeLines.geometry.getAttribute('aHighlight') as THREE.BufferAttribute;
 
-        if (posAttr.count === st.edges.length * 2) {
+        if (posAttr.count === st.edges.length * 4) {
           if (st.morphing) {
             const posArr = posAttr.array as Float32Array;
+            const endArr = endAttr.array as Float32Array;
             for (let i = 0; i < st.edges.length; i++) {
               const sIdx = st.edgeSrc[i];
               const dIdx = st.edgeDst[i];
               if (sIdx < 0 || dIdx < 0) continue;
-              const off = i * 6;
-              posArr[off] = nodePosArr[sIdx * 3];
-              posArr[off + 1] = nodePosArr[sIdx * 3 + 1];
-              posArr[off + 2] = nodePosArr[sIdx * 3 + 2];
-              posArr[off + 3] = nodePosArr[dIdx * 3];
-              posArr[off + 4] = nodePosArr[dIdx * 3 + 1];
-              posArr[off + 5] = nodePosArr[dIdx * 3 + 2];
+              const sx = nodePosArr[sIdx * 3];
+              const sy = nodePosArr[sIdx * 3 + 1];
+              const sz = nodePosArr[sIdx * 3 + 2];
+              const dx = nodePosArr[dIdx * 3];
+              const dy = nodePosArr[dIdx * 3 + 1];
+              const dz = nodePosArr[dIdx * 3 + 2];
+              const base = i * 12;
+              for (let v = 0; v < 4; v++) {
+                const o = base + v * 3;
+                posArr[o] = sx;
+                posArr[o + 1] = sy;
+                posArr[o + 2] = sz;
+                endArr[o] = dx;
+                endArr[o + 1] = dy;
+                endArr[o + 2] = dz;
+              }
             }
             posAttr.needsUpdate = true;
+            endAttr.needsUpdate = true;
           }
 
           if (needColorUpdate) {
             const colArr = colAttr.array as Float32Array;
+            const hlArr = hlAttr.array as Float32Array;
             for (let i = 0; i < st.edges.length; i++) {
               const e = st.edges[i];
-              const off = i * 6;
               const isPath = st.pathSet.has(e.source) && st.pathSet.has(e.target);
               const isSelectedEdge = e.id === st.selectedEdgeId;
-              const isConnected = st.selectedNodeId && (e.source === st.selectedNodeId || e.target === st.selectedNodeId);
+              const isConnected = Boolean(
+                st.selectedNodeId && (e.source === st.selectedNodeId || e.target === st.selectedNodeId)
+              );
+              const isHighlightedEdge = isPath || isSelectedEdge || isConnected;
 
               if (isPath || isSelectedEdge) {
                 tmpColor.set('#facc15');
@@ -1381,17 +1651,22 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
                 tmpColor.set('#0f172a').multiplyScalar(0.25);
               } else {
                 const isIndexEdge = e.relationType === 'indexes';
-                tmpColor.set(RELATION_COLORS[e.relationType] || '#334155').multiplyScalar(isIndexEdge ? 0.16 : 0.36);
+                tmpColor.set(RELATION_COLORS[e.relationType] || '#334155').multiplyScalar(isIndexEdge ? 0.28 : 0.55);
               }
 
-              colArr[off] = tmpColor.r;
-              colArr[off + 1] = tmpColor.g;
-              colArr[off + 2] = tmpColor.b;
-              colArr[off + 3] = tmpColor.r;
-              colArr[off + 4] = tmpColor.g;
-              colArr[off + 5] = tmpColor.b;
+              const base = i * 12;
+              const hBase = i * 4;
+              const hlVal = isHighlightedEdge ? 1.0 : 0.0;
+              for (let v = 0; v < 4; v++) {
+                const o = base + v * 3;
+                colArr[o] = tmpColor.r;
+                colArr[o + 1] = tmpColor.g;
+                colArr[o + 2] = tmpColor.b;
+                hlArr[hBase + v] = hlVal;
+              }
             }
             colAttr.needsUpdate = true;
+            hlAttr.needsUpdate = true;
           }
         }
       }
@@ -1461,6 +1736,11 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       controls.update();
       renderer.render(scene, camera);
 
+      // Keep hover callout leader-line anchored directly to the hovered node in 3D space
+      if (lastHoverId && tooltipRef.current) {
+        positionHoverCallout(lastHoverId, container.clientWidth, container.clientHeight);
+      }
+
       // 4. Direct DOM transform for projected labels (ZERO React re-renders!)
       if (frame % 2 === 0 && st.labeledNodes.length > 0) {
         const w = container.clientWidth;
@@ -1518,6 +1798,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       });
       starNodeMaterial.dispose();
       pulseOrbMaterial.dispose();
+      edgeRibbonMaterial.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);
@@ -1562,15 +1843,30 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
 
   const activePreset = STYLE_OPTIONS.find((s) => s.id === style) || STYLE_OPTIONS[1];
   const cutoffLabel = timeProgress >= 100 ? 'Live' : new Date(cutoffTime).toISOString().slice(0, 10);
+  const maxVisibleDeg = useMemo(() => {
+    let m = 8;
+    for (let i = 0; i < visibleNodes.length; i++) {
+      const d = visibleNodes[i].inDegree + visibleNodes[i].outDegree;
+      if (d > m) m = d;
+    }
+    return m;
+  }, [visibleNodes]);
 
   return (
     <div className="relative w-full h-full overflow-hidden select-none bg-[#06080e]">
-      <div ref={containerRef} className="w-full h-full" />
+      <div
+        ref={containerRef}
+        onPointerDown={() => {
+          if (lineSettingsOpen) setLineSettingsOpen(false);
+        }}
+        className="w-full h-full"
+      />
 
       {/* Direct-DOM Projected Labels (Zero React re-renders during animation) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {labeledNodes.map((n) => {
           const highlight = n.id === selectedNodeId || pathSet.has(n.id);
+          const relLabel = selectedNeighborRelMap.get(n.id);
           return (
             <div
               key={n.id}
@@ -1579,48 +1875,111 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
                 else labelElsRef.current.delete(n.id);
               }}
               style={{ opacity: 0 }}
-              className={`absolute top-0 left-0 px-1.5 py-0.5 rounded text-[10px] font-mono whitespace-nowrap ${
+              className={`absolute top-0 left-0 px-1.5 py-0.5 rounded whitespace-nowrap flex items-center gap-1.5 ${
                 highlight
-                  ? 'bg-cyan-500/20 border border-cyan-400/70 text-cyan-100'
-                  : 'bg-zinc-950/75 text-zinc-300 border border-zinc-800'
+                  ? 'bg-[#0d1016]/90 border border-white/30 text-zinc-100 text-[10px] font-medium'
+                  : relLabel
+                    ? 'bg-[#090b10]/85 border border-white/[0.12] text-zinc-200 text-[9px]'
+                    : 'bg-zinc-950/75 text-zinc-300 border border-zinc-800 text-[9.5px] font-mono'
               }`}
             >
-              {n.title.length > 24 ? n.title.slice(0, 22) + '...' : n.title}
+              <span>{n.title.length > 22 ? n.title.slice(0, 20) + '..' : n.title}</span>
+              {relLabel && !highlight && (
+                <span className="text-[8px] font-mono text-zinc-400 border-l border-white/[0.12] pl-1">
+                  {relLabel}
+                </span>
+              )}
             </div>
           );
         })}
       </div>
 
-      {/* Hover Tooltip (positioned via direct DOM ref transform) */}
+      {/* Technical Leader-Line Hover Callout (anchored to exact 3D node center, auto-flips left near right edge) */}
       <div
         ref={tooltipRef}
-        className={`pointer-events-none absolute top-0 left-0 z-30 w-72 nv-panel rounded-lg p-3 shadow-xl border-white/15 ${
+        className={`pointer-events-none absolute top-0 left-0 z-30 w-0 h-0 ${
           !clearMode && hoveredNode ? 'block' : 'hidden'
         }`}
       >
         {hoveredNode && (
-          <>
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="text-xs font-semibold text-zinc-100 truncate">{hoveredNode.title}</span>
-              <span
-                className="text-[10px] uppercase px-1.5 py-0.5 rounded font-mono font-medium shrink-0"
-                style={{
-                  backgroundColor: `${NODE_TYPE_COLORS[hoveredNode.type] || '#94a3b8'}22`,
-                  color: NODE_TYPE_COLORS[hoveredNode.type] || '#cbd5e1',
-                }}
-              >
-                {hoveredNode.type}
-              </span>
+          <div className="relative w-0 h-0">
+            {/* Leader line anchored at exact (0,0) node center: short horizontal stub -> diagonal -> horizontal rule */}
+            <svg
+              width="1"
+              height="1"
+              viewBox="0 0 1 1"
+              className="overflow-visible absolute top-0 left-0 pointer-events-none"
+            >
+              {hoverFlipLeft ? (
+                <>
+                  <polyline
+                    points="-3,0 -15,0 -32,-18 -290,-18"
+                    fill="none"
+                    stroke="rgba(228,228,231,0.55)"
+                    strokeWidth="1"
+                    strokeLinejoin="miter"
+                  />
+                  <circle cx="-290" cy="-18" r="1.4" fill="rgba(228,228,231,0.55)" />
+                </>
+              ) : (
+                <>
+                  <polyline
+                    points="3,0 15,0 32,-18 290,-18"
+                    fill="none"
+                    stroke="rgba(228,228,231,0.55)"
+                    strokeWidth="1"
+                    strokeLinejoin="miter"
+                  />
+                  <circle cx="290" cy="-18" r="1.4" fill="rgba(228,228,231,0.55)" />
+                </>
+              )}
+            </svg>
+
+            {/* Detail Column directly underneath the horizontal rule (zero margin collapse) */}
+            <div
+              className={`absolute -top-[17px] w-[258px] bg-[#090b10]/88 px-2.5 py-2 rounded-b-md ${
+                hoverFlipLeft
+                  ? 'right-[32px] border-r border-white/[0.08]'
+                  : 'left-[32px] border-l border-white/[0.08]'
+              }`}
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[12px] font-medium text-zinc-100 tracking-tight truncate">
+                  {hoveredNode.title}
+                </span>
+                <span className="text-[9.5px] uppercase tracking-wider font-mono text-zinc-500 shrink-0">
+                  {hoveredNode.type}
+                </span>
+              </div>
+
+              {hoveredNode.description && (
+                <p className="mt-1 text-[11px] text-zinc-400 leading-relaxed line-clamp-3 text-pretty">
+                  {hoveredNode.description}
+                </p>
+              )}
+
+              <div className="mt-2 pt-1.5 border-t border-white/[0.06] flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-mono tabular-nums text-zinc-500">
+                <span>
+                  IN <span className="text-zinc-300">{hoveredNode.inDegree}</span>
+                </span>
+                <span>
+                  OUT <span className="text-zinc-300">{hoveredNode.outDegree}</span>
+                </span>
+                {nodeColorMode === 'stellar' && (() => {
+                  const stage = getStellarStage(hoveredNode.inDegree + hoveredNode.outDegree, maxVisibleDeg);
+                  return (
+                    <span className="flex items-center gap-1 text-zinc-300">
+                      <span className="size-1.5 rounded-full shrink-0" style={{ backgroundColor: stage.hex }} />
+                      <span>{stage.label}</span>
+                    </span>
+                  );
+                })()}
+                {hoveredNode.project && (
+                  <span className="text-zinc-400 truncate max-w-[110px]">{hoveredNode.project}</span>
+                )}
+              </div>
             </div>
-            <p className="text-[11px] text-zinc-300 leading-relaxed line-clamp-3 text-pretty">
-              {hoveredNode.description}
-            </p>
-            <div className="mt-2 flex items-center gap-3 text-[10px] font-mono tabular-nums text-zinc-400">
-              <span>IN {hoveredNode.inDegree}</span>
-              <span>OUT {hoveredNode.outDegree}</span>
-              {hoveredNode.project && <span className="text-zinc-300 truncate">#{hoveredNode.project}</span>}
-            </div>
-          </>
+          </div>
         )}
       </div>
 
@@ -1719,6 +2078,121 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
                 {opt.label}
               </button>
             ))}
+          </div>
+
+          {/* Visual Settings: Stellar Node Color & Relation Line Controls */}
+          <div className="relative">
+            <button
+              onClick={() => setLineSettingsOpen((v) => !v)}
+              className={`nv-panel px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] cursor-pointer ${
+                lineSettingsOpen ? 'bg-white/[0.12] text-zinc-100 border-white/20' : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+              title="Node star colors & relation line settings"
+            >
+              <SlidersHorizontal className="size-3.5" />
+              <span>Visual</span>
+            </button>
+
+            {lineSettingsOpen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="nv-panel absolute left-0 top-full mt-1.5 w-64 rounded-xl p-3 space-y-3 border border-white/15 shadow-2xl z-30"
+              >
+                {/* Node Color Mode */}
+                <div className="space-y-1.5 pb-2.5 border-b border-white/[0.08]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-zinc-200">Node Color</span>
+                    <div className="flex items-center rounded-md bg-black/40 border border-white/[0.08] p-0.5 text-[10.5px]">
+                      <button
+                        onClick={() => setNodeColorMode('stellar')}
+                        className={`px-2 py-0.5 rounded transition cursor-pointer ${
+                          nodeColorMode === 'stellar'
+                            ? 'bg-zinc-100 text-zinc-950 font-medium'
+                            : 'text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        Stellar
+                      </button>
+                      <button
+                        onClick={() => setNodeColorMode('type')}
+                        className={`px-2 py-0.5 rounded transition cursor-pointer ${
+                          nodeColorMode === 'type'
+                            ? 'bg-zinc-100 text-zinc-950 font-medium'
+                            : 'text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        Type
+                      </button>
+                    </div>
+                  </div>
+                  {nodeColorMode === 'stellar' && (
+                    <div className="space-y-1">
+                      <div
+                        className="h-1.5 w-full rounded-full"
+                        style={{
+                          background:
+                            'linear-gradient(90deg, #e86a4c 0%, #f59e56 28%, #fde68a 54%, #93c5fd 80%, #f8fafc 100%)',
+                        }}
+                      />
+                      <div className="flex items-center justify-between text-[9.5px] font-mono text-zinc-500">
+                        <span>Young</span>
+                        <span>Normal</span>
+                        <span>White Dwarf</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-zinc-200">Relation Lines</span>
+                  <button
+                    onClick={() => {
+                      setEdgeIntensity(0.35);
+                      setEdgeThickness(1.2);
+                    }}
+                    className="text-[10px] font-mono text-zinc-400 hover:text-zinc-100 transition cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-zinc-400">Intensity</span>
+                    <span className="font-mono tabular-nums text-zinc-200">
+                      {Math.round(edgeIntensity * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={edgeIntensity}
+                    onChange={(e) => setEdgeIntensity(parseFloat(e.target.value))}
+                    className="w-full accent-zinc-200 cursor-pointer h-1.5 bg-white/10 rounded-lg"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-zinc-400">Thickness</span>
+                    <span className="font-mono tabular-nums text-zinc-200">
+                      {edgeThickness.toFixed(1)}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={4.5}
+                    step={0.1}
+                    value={edgeThickness}
+                    onChange={(e) => setEdgeThickness(parseFloat(e.target.value))}
+                    className="w-full accent-zinc-200 cursor-pointer h-1.5 bg-white/10 rounded-lg"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <button
