@@ -85,6 +85,21 @@ func (s *Server) registerRoutes() {
 		writeJSON(w, http.StatusOK, s.vault.GetGraph())
 	})
 
+	s.mux.HandleFunc("/api/asset", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			writeErr(w, http.StatusMethodNotAllowed, "GET required")
+			return
+		}
+		p := r.URL.Query().Get("path")
+		fullPath, err := s.vault.ResolveMediaAsset(p)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err.Error())
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=60")
+		http.ServeFile(w, r, fullPath)
+	})
+
 	s.mux.HandleFunc("/api/note", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:

@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Columns2, Eye, FileCode2, Save, X } from 'lucide-react';
+import { Columns2, Eye, FileCode2, Maximize2, Save, X } from 'lucide-react';
+import { MediaViewerModal } from './MediaViewerModal';
+import { isImagePath, isVideoPath, resolveMediaUrl } from '../utils/media';
 import type { MemoryNode } from '../types';
 
 interface MarkdownEditorProps {
@@ -31,6 +33,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   const [wikiQuery, setWikiQuery] = useState<string | null>(null);
   const [debouncedPreviewText, setDebouncedPreviewText] = useState(initialContent);
   const [showFullPreview, setShowFullPreview] = useState(false);
+  const [lightboxMedia, setLightboxMedia] = useState<string | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const contentRef = useRef(content);
@@ -123,11 +126,11 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
     const truncated = !showFullPreview && allLines.length > PREVIEW_LINE_CAP;
     const slice = truncated ? allLines.slice(0, PREVIEW_LINE_CAP) : allLines;
     return {
-      nodes: renderSimpleMarkdown(slice, onNavigateWikilink),
+      nodes: renderSimpleMarkdown(slice, onNavigateWikilink, notePath, setLightboxMedia),
       truncated,
       totalLines: allLines.length,
     };
-  }, [debouncedPreviewText, mode, showFullPreview, onNavigateWikilink]);
+  }, [debouncedPreviewText, mode, showFullPreview, onNavigateWikilink, notePath]);
 
   if (!notePath) {
     return (
@@ -248,12 +251,63 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
           </div>
         )}
       </div>
+
+      <MediaViewerModal
+        mediaPath={lightboxMedia}
+        currentNotePath={notePath}
+        onClose={() => setLightboxMedia(null)}
+      />
     </div>
   );
 });
 
-function renderSimpleMarkdown(lines: string[], onLink: (target: string) => void): React.ReactNode {
+function renderSimpleMarkdown(
+  lines: string[],
+  onLink: (target: string) => void,
+  notePath: string | null,
+  onOpenMedia: (path: string) => void
+): React.ReactNode {
   return lines.map((line, i) => {
+    const trimmed = line.trim();
+
+    // Standalone Obsidian media embed: ![[file.png]] or ![[file.mp4|480]]
+    const obsEmbed = trimmed.match(/^!\[\[([^\[\]]+)\]\]$/);
+    if (obsEmbed) {
+      const [rawTarget, sizeOrAlt] = obsEmbed[1].split('|');
+      const target = rawTarget.trim();
+      if (isImagePath(target) || isVideoPath(target)) {
+        const widthPx = sizeOrAlt && /^\d+$/.test(sizeOrAlt.trim()) ? Number(sizeOrAlt.trim()) : undefined;
+        return (
+          <EmbeddedMediaBlock
+            key={i}
+            mediaPath={target}
+            alt={widthPx ? target : sizeOrAlt?.trim() || target}
+            widthPx={widthPx}
+            notePath={notePath}
+            onOpenMedia={onOpenMedia}
+          />
+        );
+      }
+    }
+
+    // Standalone Markdown image/video: ![alt](path)
+    const mdMedia = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    if (mdMedia) {
+      const alt = mdMedia[1];
+      const target = mdMedia[2].trim();
+      if (isImagePath(target) || isVideoPath(target) || /^https?:\/\//i.test(target)) {
+        return (
+          <EmbeddedMediaBlock
+            key={i}
+            mediaPath={target}
+            alt={alt || target}
+            notePath={notePath}
+            onOpenMedia={onOpenMedia}
+          />
+        );
+      }
+    }
+
     if (line.startsWith('### ')) {
       return (
         <h3 key={i} className="text-sm font-semibold text-cyan-300 pt-2">
@@ -306,13 +360,95 @@ function renderSimpleMarkdown(lines: string[], onLink: (target: string) => void)
       return <hr key={i} className="border-zinc-800 my-2" />;
     }
     if (line.trim() === '') return <div key={i} className="h-1.5" />;
-    return <p key={i}>{renderInline(line, onLink)}</p>;
+    return <p key={i}>{renderInline(line, onLink, notePath, onOpenMedia)}</p>;
   });
 }
 
-function renderInline(text: string, onLink: (target: string) => void): React.ReactNode {
-  const parts = text.split(/(\[\[[^\[\]]+\]\]|`[^`]+`|\*\*[^*]+\*\*)/g);
+const EmbeddedMediaBlock: React.FC<{
+  mediaPath: string;
+  alt: string;
+  widthPx?: number;
+  notePath: string | null;
+  onOpenMedia: (path: string) => void;
+}> = ({ mediaPath, alt, widthPx, notePath, onOpenMedia }) => {
+  const src = resolveMediaUrl(mediaPath, notePath);
+  if (isVideoPath(mediaPath)) {
+    return (
+      <div className="my-2 rounded-lg border border-white/[0.1] bg-black/70 overflow-hidden max-w-full" style={widthPx ? { maxWidth: `${widthPx}px` } : undefined}>
+        <video
+          src={src}
+          controls
+          preload="metadata"
+          playsInline
+          className="w-full max-h-96 bg-black"
+        />
+        <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 bg-[#0d1016] border-t border-white/[0.06] text-[10.5px] font-mono text-zinc-400">
+          <span className="truncate">{alt || mediaPath}</span>
+          <button
+            onClick={() => onOpenMedia(mediaPath)}
+            className="px-1.5 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.14] text-zinc-200 flex items-center gap-1 shrink-0 cursor-pointer"
+            title="Open in Media Viewer"
+          >
+            <Maximize2 className="size-3" />
+            <span>Expand</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <figure className="my-2 inline-block max-w-full" style={widthPx ? { maxWidth: `${widthPx}px` } : undefined}>
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        onClick={() => onOpenMedia(mediaPath)}
+        className="max-h-96 max-w-full rounded-lg border border-white/[0.1] bg-black/40 object-contain cursor-zoom-in hover:border-white/25 transition"
+      />
+      {alt && alt !== mediaPath && (
+        <figcaption className="text-[10.5px] text-zinc-500 mt-1">{alt}</figcaption>
+      )}
+    </figure>
+  );
+};
+
+function renderInline(
+  text: string,
+  onLink: (target: string) => void,
+  notePath?: string | null,
+  onOpenMedia?: (path: string) => void
+): React.ReactNode {
+  const parts = text.split(/(!\[\[[^\[\]]+\]\]|!\[[^\]]*\]\([^)]+\)|\[\[[^\[\]]+\]\]|`[^`]+`|\*\*[^*]+\*\*)/g);
   return parts.map((part, idx) => {
+    if (part.startsWith('![[') && part.endsWith(']]')) {
+      const inner = part.slice(3, -2);
+      const [rawTarget, alias] = inner.split('|');
+      const target = rawTarget.trim();
+      if ((isImagePath(target) || isVideoPath(target)) && onOpenMedia) {
+        return (
+          <EmbeddedMediaBlock
+            key={idx}
+            mediaPath={target}
+            alt={alias?.trim() || target}
+            notePath={notePath ?? null}
+            onOpenMedia={onOpenMedia}
+          />
+        );
+      }
+    }
+    const mdInlineImg = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    if (mdInlineImg && onOpenMedia) {
+      return (
+        <EmbeddedMediaBlock
+          key={idx}
+          mediaPath={mdInlineImg[2].trim()}
+          alt={mdInlineImg[1] || mdInlineImg[2].trim()}
+          notePath={notePath ?? null}
+          onOpenMedia={onOpenMedia}
+        />
+      );
+    }
     if (part.startsWith('[[') && part.endsWith(']]')) {
       const inner = part.slice(2, -2);
       const [target, alias] = inner.split('|');

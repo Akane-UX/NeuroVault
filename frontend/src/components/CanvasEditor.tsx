@@ -23,6 +23,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { api } from '../api';
+import { isImagePath, isVideoPath, resolveMediaUrl } from '../utils/media';
 import type { MemoryNode } from '../types';
 
 export type CanvasSide = 'top' | 'right' | 'bottom' | 'left';
@@ -398,12 +399,12 @@ const CanvasCard: React.FC<CanvasCardProps> = React.memo(
           </div>
         )}
 
-        {/* File Card */}
+        {/* File Card (Notes, Images, and Videos) */}
         {node.type === 'file' && (
-          <div className="w-full h-full p-3.5 flex flex-col justify-between gap-2">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <FileText className="size-4 text-zinc-400 shrink-0" />
+          <div className="w-full h-full p-2.5 flex flex-col justify-between gap-2 overflow-hidden">
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <FileText className="size-3.5 text-zinc-400 shrink-0" />
                 <span className="text-xs font-semibold text-zinc-100 truncate">
                   {(node.file || 'Untitled').split('/').pop()}
                 </span>
@@ -418,11 +419,38 @@ const CanvasCard: React.FC<CanvasCardProps> = React.memo(
                 </button>
               )}
             </div>
-            <div className="text-[11px] font-mono text-zinc-400 break-all">
-              {node.file}
-              {node.subpath ? <span className="text-zinc-300">{node.subpath}</span> : null}
-            </div>
-            <div className="text-[10px] text-zinc-500">Double-click to open note</div>
+
+            {node.file && isImagePath(node.file) ? (
+              <div className="flex-1 min-h-0 rounded-lg overflow-hidden bg-black/50 border border-white/[0.06] flex items-center justify-center">
+                <img
+                  src={resolveMediaUrl(node.file)}
+                  alt={node.file}
+                  draggable={false}
+                  className="w-full h-full object-contain select-none"
+                />
+              </div>
+            ) : node.file && isVideoPath(node.file) ? (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className="flex-1 min-h-0 rounded-lg overflow-hidden bg-black border border-white/[0.06] flex items-center justify-center"
+              >
+                <video
+                  src={resolveMediaUrl(node.file)}
+                  controls
+                  preload="metadata"
+                  playsInline
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            ) : (
+              <>
+                <div className="text-[11px] font-mono text-zinc-400 break-all">
+                  {node.file}
+                  {node.subpath ? <span className="text-zinc-300">{node.subpath}</span> : null}
+                </div>
+                <div className="text-[10px] text-zinc-500">Double-click to open note</div>
+              </>
+            )}
           </div>
         )}
 

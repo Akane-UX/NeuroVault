@@ -3,8 +3,10 @@ import {
   ChevronDown,
   ChevronRight,
   FileText,
+  Film,
   Folder,
   FolderOpen,
+  Image as ImageIcon,
   Pin,
   Plus,
   Search,
@@ -34,6 +36,7 @@ interface FileSidebarProps {
   onTypeFilterChange: (t: string) => void;
   onProjectFilterChange: (p: string) => void;
   onSelectNode: (nodeId: string) => void;
+  onOpenMedia?: (mediaPath: string) => void;
   onTogglePin?: (nodeId: string) => void;
   onOpenVault: (path: string) => Promise<void>;
   onCreateNote: (relPath: string) => Promise<void>;
@@ -57,6 +60,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = React.memo(({
   onTypeFilterChange,
   onProjectFilterChange,
   onSelectNode,
+  onOpenMedia,
   onTogglePin,
   onOpenVault,
   onCreateNote,
@@ -265,6 +269,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = React.memo(({
             depth={0}
             selectedNodeId={selectedNodeId}
             onSelectNode={onSelectNode}
+            onOpenMedia={onOpenMedia}
           />
         ))}
       </div>
@@ -277,7 +282,8 @@ const TreeRow: React.FC<{
   depth: number;
   selectedNodeId: string | null;
   onSelectNode: (id: string) => void;
-}> = React.memo(({ node, depth, selectedNodeId, onSelectNode }) => {
+  onOpenMedia?: (mediaPath: string) => void;
+}> = React.memo(({ node, depth, selectedNodeId, onSelectNode, onOpenMedia }) => {
   const [open, setOpen] = useState(depth < 1);
 
   if (node.isDir) {
@@ -300,26 +306,44 @@ const TreeRow: React.FC<{
               depth={depth + 1}
               selectedNodeId={selectedNodeId}
               onSelectNode={onSelectNode}
+              onOpenMedia={onOpenMedia}
             />
           ))}
       </div>
     );
   }
 
-  const active = node.nodeId === selectedNodeId;
+  const isMedia = node.nodeType === 'image' || node.nodeType === 'video';
+  const active = !isMedia && node.nodeId === selectedNodeId;
   return (
     <button
-      onClick={() => node.nodeId && onSelectNode(node.nodeId)}
+      onClick={() => {
+        if (isMedia) {
+          onOpenMedia?.(node.path);
+        } else if (node.nodeId) {
+          onSelectNode(node.nodeId);
+        }
+      }}
       style={{ paddingLeft: `${depth * 12 + 18}px` }}
       className={`w-full flex items-center gap-1.5 py-1 pr-2 rounded-md text-left cursor-pointer transition ${
         active ? 'bg-white/[0.12] text-zinc-100' : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
       }`}
     >
-      <span
-        className="w-1.5 h-1.5 rounded-full shrink-0"
-        style={{ backgroundColor: NODE_TYPE_COLORS[node.nodeType || 'note'] || '#94a3b8' }}
-      />
-      <FileText className="w-3 h-3 shrink-0 opacity-70" />
+      {isMedia ? (
+        node.nodeType === 'video' ? (
+          <Film className="w-3 h-3 shrink-0 text-zinc-300" />
+        ) : (
+          <ImageIcon className="w-3 h-3 shrink-0 text-zinc-300" />
+        )
+      ) : (
+        <>
+          <span
+            className="w-1.5 h-1.5 rounded-full shrink-0"
+            style={{ backgroundColor: NODE_TYPE_COLORS[node.nodeType || 'note'] || '#94a3b8' }}
+          />
+          <FileText className="w-3 h-3 shrink-0 opacity-70" />
+        </>
+      )}
       <span className="truncate">{node.name}</span>
     </button>
   );

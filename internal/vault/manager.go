@@ -340,6 +340,11 @@ func (m *Manager) rebuildLocked() error {
 		}
 		ext := strings.ToLower(filepath.Ext(d.Name()))
 		if ext != ".md" && ext != ".canvas" {
+			if kind := mediaKindForExt(ext); kind != "" {
+				if rel, err := filepath.Rel(m.vaultPath, fullPath); err == nil {
+					insertFileTree(treeRoot, filepath.ToSlash(rel), "", kind)
+				}
+			}
 			return nil
 		}
 		rel, err := filepath.Rel(m.vaultPath, fullPath)
@@ -1522,6 +1527,73 @@ func (m *Manager) BuildContextPack(nodeID string, depth int, format string) (str
 		sb.WriteString(fmt.Sprintf("- `%s` —[%s]→ `%s`: %s\n", e.Source, e.RelationType, e.Target, e.Description))
 	}
 	return sb.String(), nil
+}
+
+func mediaKindForExt(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".avif", ".bmp", ".ico":
+		return "image"
+	case ".mp4", ".webm", ".mov", ".m4v", ".ogv", ".ogg", ".mkv":
+		return "video"
+	default:
+		return ""
+	}
+}
+
+// ResolveMediaAsset safely resolves an image or video path inside the active vault.
+// Supports both relative paths (e.g. "assets/img.png") and Obsidian bare filenames (e.g. "img.png").
+func (m *Manager) ResolveMediaAsset(rawPath string) (string, error) {
+	m.mu.RLock()
+	root := m.vaultPath
+	m.mu.RUnlock()
+
+	clean := strings.TrimSpace(rawPath)
+	clean = strings.TrimPrefix(clean, "/")
+	if clean == "" {
+		return "", fmt.Errorf("empty asset path")
+	}
+
+	ext := strings.ToLower(filepath.Ext(clean))
+	if mediaKindForExt(ext) == "" {
+		return "", fmt.Errorf("unsupported media type: %s", ext)
+	}
+
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+
+	// 1. Try direct relative path inside vault
+	candidate := filepath.Clean(filepath.Join(absRoot, filepath.FromSlash(clean)))
+	if rel, err := filepath.Rel(absRoot, candidate); err == nil && !strings.HasPrefix(rel, "..") && rel != ".." {
+		if st, err := os.Stat(candidate); err == nil && !st.IsDir() {
+			return candidate, nil
+		}
+	}
+
+	// 2. Fallback: search by basename (Obsidian ![[filename.png]] style)
+	targetBase := strings.ToLower(filepath.Base(clean))
+	var found string
+	_ = filepath.WalkDir(absRoot, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil || found != "" {
+			return nil
+		}
+		if d.IsDir() {
+			if p != absRoot && shouldSkipDir(d.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.ToLower(d.Name()) == targetBase {
+			found = p
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	if found != "" {
+		return found, nil
+	}
+	return "", fmt.Errorf("media asset not found: %s", rawPath)
 }
 
 func nonEmpty(v, fallback string) string {
