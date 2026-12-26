@@ -4,7 +4,6 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   Atom,
   Bookmark,
-  Box,
   Brain,
   Compass,
   Dna,
@@ -28,6 +27,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { computeLayoutPositions } from '../engine/layouts3d';
+import { TopologyShelf } from './TopologyShelf';
 import {
   NODE_TYPE_COLORS,
   RELATION_COLORS,
@@ -435,7 +435,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
   const [hoveredNode, setHoveredNode] = useState<MemoryNode | null>(null);
   const [hoverFlipLeft, setHoverFlipLeft] = useState(false);
   const [showBookmarksMenu, setShowBookmarksMenu] = useState(false);
-  const [openCategory, setOpenCategory] = useState<StyleCategory | null>('cosmic');
+  const [shapeShelfOpen, setShapeShelfOpen] = useState(false);
 
   const [timeProgress, setTimeProgress] = useState(100);
   const [timePlaying, setTimePlaying] = useState(false);
@@ -1858,6 +1858,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         ref={containerRef}
         onPointerDown={() => {
           if (lineSettingsOpen) setLineSettingsOpen(false);
+          if (shapeShelfOpen) setShapeShelfOpen(false);
         }}
         className="w-full h-full"
       />
@@ -2313,90 +2314,25 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
         </div>
       </div>
 
-      {/* Bottom-Left Unified Seamless Pill Category Buttons (No Scrollbar, Smooth Expand Right) */}
-      <div
-        style={{ left: `${leftHudOffset + 12}px`, right: `calc(${rightHudOffset} + 12px)` }}
-        className="pointer-events-none absolute bottom-3 z-20 flex flex-col items-start gap-2 overflow-hidden transition-[left,right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-      >
-        {(
-          [
-            {
-              id: 'cosmic' as const,
-              title: 'Antariksa (Space Phenomena)',
-              aria: 'Cosmic and space topologies',
-              icon: <Orbit className="size-4" />,
-              items: COSMIC_STYLES,
-            },
-            {
-              id: 'geometric' as const,
-              title: 'Geometri & Organik',
-              aria: 'Geometric and organic topologies',
-              icon: <Box className="size-4" />,
-              items: GEOMETRIC_STYLES,
-            },
-          ] as const
-        ).map((cat) => {
-          const isOpen = openCategory === cat.id;
-          const isCatActive = activePreset.category === cat.id;
-          return (
-            <div
-              key={cat.id}
-              className={`pointer-events-auto nv-panel rounded-full h-9 inline-flex items-center transition-[background-color,border-color] duration-200 ease-out ${
-                isOpen || isCatActive ? 'border-white/20' : 'border-white/10'
-              }`}
-            >
-              <button
-                onClick={() => setOpenCategory((cur) => (cur === cat.id ? null : cat.id))}
-                aria-label={cat.aria}
-                aria-expanded={isOpen}
-                title={cat.title}
-                className={`size-9 rounded-full shrink-0 flex items-center justify-center transition duration-100 ease-out active:scale-[0.94] cursor-pointer ${
-                  isOpen || isCatActive ? 'text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                {cat.icon}
-              </button>
-
-              <div
-                className={`grid transition-[grid-template-columns,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  isOpen ? 'grid-cols-[1fr] opacity-100' : 'grid-cols-[0fr] opacity-0 pointer-events-none'
-                }`}
-              >
-                <div className="overflow-hidden flex items-center">
-                  <div
-                    className={`flex items-center gap-0.5 pr-1.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      isOpen ? 'translate-x-0' : '-translate-x-2'
-                    }`}
-                  >
-                    {cat.items.map((opt) => {
-                      const active = style === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          onClick={() => onStyleChange(opt.id)}
-                          tabIndex={isOpen ? 0 : -1}
-                          className={`px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 transition duration-100 ease-out active:scale-[0.97] whitespace-nowrap cursor-pointer ${
-                            active
-                              ? 'bg-white/[0.14] text-zinc-100'
-                              : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]'
-                          }`}
-                        >
-                          {opt.icon}
-                          <span>{opt.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {/* Single Bottom-Left Shape Trigger & Slide-Up Visual Topology Shelf */}
+      <TopologyShelf
+        activeStyle={style}
+        activePreset={activePreset}
+        cosmicItems={COSMIC_STYLES}
+        geometricItems={GEOMETRIC_STYLES}
+        open={shapeShelfOpen}
+        onToggleOpen={() => setShapeShelfOpen((v) => !v)}
+        onClose={() => setShapeShelfOpen(false)}
+        onSelectStyle={(next) => onStyleChange(next)}
+        leftHudOffset={clearMode ? 0 : leftHudOffset}
+        rightHudOffset={clearMode ? '0px' : rightHudOffset}
+      />
 
       <div
         style={{ right: `calc(${rightHudOffset} + 12px)` }}
-        className="pointer-events-none absolute bottom-3 z-10 text-[10px] font-mono tabular-nums text-zinc-500 transition-[right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className={`pointer-events-none absolute bottom-3 z-10 text-[10px] font-mono tabular-nums text-zinc-500 transition-[right,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          shapeShelfOpen ? 'opacity-0' : 'opacity-100'
+        }`}
       >
         {visibleNodes.length} nodes / {visibleEdges.length} relations
       </div>
