@@ -12,7 +12,8 @@ import {
   Unlink,
 } from 'lucide-react';
 import { api } from '../api';
-import type { GraphAnalytics, MemoryNode, PathResult } from '../types';
+import { ProjectAnalyticsChart } from './ProjectAnalyticsChart';
+import type { GraphAnalytics, MemoryNode, PathResult, ProjectSummary } from '../types';
 
 export interface ActivityFeedItem {
   nodeId: string;
@@ -25,6 +26,7 @@ export interface ActivityFeedItem {
 interface AnalyticsPanelProps {
   analytics: GraphAnalytics;
   nodes: MemoryNode[];
+  projects: ProjectSummary[];
   liveActivity?: ActivityFeedItem[];
   onHighlightPath: (nodeIds: string[]) => void;
   onFocusNode: (nodeId: string) => void;
@@ -34,6 +36,7 @@ interface AnalyticsPanelProps {
 export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
   analytics,
   nodes,
+  projects,
   liveActivity = [],
   onHighlightPath,
   onFocusNode,
@@ -106,6 +109,14 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
         <StatCard label="Orphan Nodes" value={orphanCount} muted={orphanCount === 0} />
         <StatCard label="Broken Links" value={brokenCount} warn={brokenCount > 0} muted={brokenCount === 0} />
       </div>
+
+      {/* 2D Project Node Distribution Diagram */}
+      <ProjectAnalyticsChart
+        projects={projects}
+        nodes={nodes}
+        onFocusNode={onFocusNode}
+        onOpenEditor={onOpenEditor}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Shortest Path Finder */}
