@@ -1898,7 +1898,7 @@ export const Universe3D: React.FC<Universe3DProps> = React.memo(({
       <div
         ref={tooltipRef}
         className={`pointer-events-none absolute top-0 left-0 z-30 w-0 h-0 ${
-          !clearMode && hoveredNode ? 'block' : 'hidden'
+          hoveredNode ? 'block' : 'hidden'
         }`}
       >
         {hoveredNode && (
