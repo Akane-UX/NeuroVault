@@ -6,6 +6,7 @@ import {
   EyeOff,
   FolderKanban,
   LayoutDashboard,
+  Network,
   Orbit,
   PanelLeft,
   Search,
@@ -20,10 +21,13 @@ import { CommandPalette, type PaletteCommand } from './components/CommandPalette
 import { FileSidebar } from './components/FileSidebar';
 import { FishTerminal } from './components/FishTerminal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { Graph2DView } from './components/Graph2DView';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { MarkdownEditor } from './components/MarkdownEditor';
+import { MediaViewerModal } from './components/MediaViewerModal';
 import { ProjectHub } from './components/ProjectHub';
 import { Universe3D } from './components/Universe3D';
+import { isMediaPath } from './utils/media';
 import {
   NODE_TYPE_COLORS,
   type CameraBookmark,
@@ -106,6 +110,7 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [recentVaults, setRecentVaults] = useState<RecentVaultEntry[]>([]);
   const [contextPackModal, setContextPackModal] = useState<{ nodeId: string; content: string } | null>(null);
+  const [mediaViewerPath, setMediaViewerPath] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -341,7 +346,7 @@ export function App() {
     return graph.nodes.find((n) => n.id === selectedNodeId) || null;
   }, [graph, selectedNodeId]);
 
-  const inspectorOpen = !clearMode && viewMode === 'universe' && Boolean(selectedNode || selectedEdge);
+  const inspectorOpen = !clearMode && (viewMode === 'universe' || viewMode === 'graph2d') && Boolean(selectedNode || selectedEdge);
 
   useEffect(() => {
     if (selectedNode || selectedEdge) {
@@ -374,6 +379,10 @@ export function App() {
     (relPath: string) => {
       if (!graph) return;
       const clean = relPath.replace(/^\/+/, '');
+      if (isMediaPath(clean)) {
+        setMediaViewerPath(clean);
+        return;
+      }
       if (clean.endsWith('.canvas')) {
         setActiveCanvasPath(clean);
         setViewMode('canvas');
@@ -591,6 +600,7 @@ export function App() {
         {/* Center View Switcher */}
         <nav className="flex items-center gap-0.5 bg-white/[0.04] p-0.5 rounded-lg border border-white/[0.08]">
           <NavBtn active={viewMode === 'universe'} onClick={() => setViewMode('universe')} icon={<Orbit className="size-3.5" />} label="3D Universe" />
+          <NavBtn active={viewMode === 'graph2d'} onClick={() => setViewMode('graph2d')} icon={<Network className="size-3.5" />} label="2D Graph" />
           <NavBtn active={viewMode === 'split'} onClick={() => setViewMode('split')} icon={<Columns2 className="size-3.5" />} label="Split Editor" />
           <NavBtn active={viewMode === 'canvas'} onClick={() => setViewMode('canvas')} icon={<LayoutDashboard className="size-3.5" />} label="Canvas" />
           <NavBtn active={viewMode === 'projects'} onClick={() => setViewMode('projects')} icon={<FolderKanban className="size-3.5" />} label="Projects" />
@@ -691,6 +701,23 @@ export function App() {
             </div>
           )}
 
+          {viewMode === 'graph2d' && (
+            <div className="w-full h-full">
+              <Graph2DView
+                nodes={filteredNodes}
+                edges={filteredEdges}
+                selectedNodeId={selectedNodeId}
+                onSelectNode={(id) => {
+                  setSelectedNodeId(id);
+                  if (id) setSelectedEdge(null);
+                }}
+                onOpenEditor={openNoteInEditor}
+                leftHudOffset={sidebarOpen ? 256 : 0}
+                rightHudOffset={inspectorOpen ? '21rem' : '0px'}
+              />
+            </div>
+          )}
+
           {viewMode === 'canvas' && (
             <div className={`w-full h-full transition-[padding] duration-200 ${sidebarOpen ? 'pl-64' : 'pl-0'}`}>
               <CanvasEditor
@@ -709,6 +736,7 @@ export function App() {
             <div className={`w-full h-full transition-[padding] duration-200 ${sidebarOpen ? 'pl-64' : 'pl-0'}`}>
               <ProjectHub
                 projects={graph.projects}
+                allNodes={graph.nodes}
                 tasks={graph.tasks}
                 activeContext={graph.activeContext}
                 onFocusProject3D={handleFocusNode3D}
@@ -716,6 +744,12 @@ export function App() {
                   setTerminalCwd(dir);
                   setTerminalOpen(true);
                 }}
+                onOpenCanvas={(canvasPath) => {
+                  setActiveCanvasPath(canvasPath);
+                  setViewMode('canvas');
+                }}
+                onSaveNote={handleSaveEditorNote}
+                onNavigateWikilink={handleNavigateWikilink}
                 onToggleTask={async (nodePath, lineNumber, done) => {
                   const next = await api.toggleTask(nodePath, lineNumber, done);
                   setGraph(next);
@@ -730,6 +764,7 @@ export function App() {
                   const res = await api.createSessionLog(project, topic, summary);
                   setGraph(res.graph);
                   showToast(`Created log: ${res.path}`);
+                  return res.path;
                 }}
               />
             </div>
@@ -740,6 +775,7 @@ export function App() {
               <AnalyticsPanel
                 analytics={graph.analytics}
                 nodes={graph.nodes}
+                projects={graph.projects}
                 liveActivity={liveActivity}
                 onHighlightPath={(ids) => {
                   setHighlightedPath(ids);
@@ -780,6 +816,7 @@ export function App() {
             onTypeFilterChange={setActiveTypeFilter}
             onProjectFilterChange={setActiveProjectFilter}
             onTogglePin={handleTogglePin}
+            onOpenMedia={setMediaViewerPath}
             onSelectNode={(id) => {
               const found = graph.nodes.find((n) => n.id === id);
               if (found && (found.isCanvas || found.path.endsWith('.canvas')) && viewMode === 'canvas') {
@@ -1020,6 +1057,12 @@ export function App() {
           </div>
         </div>
       )}
+
+      {/* Image & Video Lightbox Modal */}
+      <MediaViewerModal
+        mediaPath={mediaViewerPath}
+        onClose={() => setMediaViewerPath(null)}
+      />
 
       {/* Toast */}
       {toast && (

@@ -14,7 +14,7 @@ export type GraphStyle =
   | 'torus'
   | 'lattice';
 
-export type ViewMode = 'universe' | 'split' | 'canvas' | 'projects' | 'analytics';
+export type ViewMode = 'universe' | 'graph2d' | 'split' | 'canvas' | 'projects' | 'analytics';
 
 export interface MemoryNode {
   id: string;
